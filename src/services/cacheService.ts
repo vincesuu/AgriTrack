@@ -1,0 +1,121 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+export type ResourceData<T> = {
+  data: T;
+  source: 'network' | 'cache';
+  cachedAt: string;
+};
+
+type CacheEnvelope<T> = {
+  data: T;
+  cachedAt: string;
+};
+
+type FetchResourceOptions<T> = {
+  userId: string;
+  resource: string;
+  fetchFresh: () => Promise<unknown>;
+  isValidData: (value: unknown) => value is T;
+};
+
+export function getResourceCacheKey(userId: string, resource: string): string {
+  return `agritrack:${encodeURIComponent(userId)}:${resource}`;
+}
+
+async function readCache<T>(
+  key: string,
+  isValidData: (value: unknown) => value is T,
+): Promise<CacheEnvelope<T> | null> {
+  let serialized: string | null;
+  try {
+    serialized = await AsyncStorage.getItem(key);
+  } catch (error) {
+    console.warn('Unable to read saved AgriTrack data.', error);
+    return null;
+  }
+
+  if (serialized === null) {
+    return null;
+  }
+
+  try {
+    const value: unknown = JSON.parse(serialized);
+    if (
+      typeof value !== 'object' ||
+      value === null ||
+      !('data' in value) ||
+      !('cachedAt' in value) ||
+      typeof value.cachedAt !== 'string' ||
+      !Number.isFinite(Date.parse(value.cachedAt)) ||
+      !isValidData(value.data)
+    ) {
+      throw new Error('Invalid cache format.');
+    }
+
+    return { data: value.data, cachedAt: value.cachedAt };
+  } catch {
+    try {
+      await AsyncStorage.removeItem(key);
+    } catch (error) {
+      console.warn('Unable to remove invalid saved AgriTrack data.', error);
+    }
+    return null;
+  }
+}
+
+async function writeCache<T>(
+  key: string,
+  envelope: CacheEnvelope<T>,
+): Promise<void> {
+  try {
+    await AsyncStorage.setItem(key, JSON.stringify(envelope));
+  } catch (error) {
+    console.warn('Unable to save AgriTrack data for offline viewing.', error);
+  }
+}
+
+export async function updateCachedResource<T>(
+  userId: string,
+  resource: string,
+  isValidData: (value: unknown) => value is T,
+  update: (current: T) => T,
+): Promise<void> {
+  const key = getResourceCacheKey(userId, resource);
+  const cached = await readCache(key, isValidData);
+  if (!cached) {
+    return;
+  }
+
+  const data = update(cached.data);
+  if (!isValidData(data)) {
+    console.warn(`Skipped invalid ${resource} cache update.`);
+    return;
+  }
+  await writeCache(key, { ...cached, data });
+}
+
+export async function fetchResourceWithCache<T>({
+  userId,
+  resource,
+  fetchFresh,
+  isValidData,
+}: FetchResourceOptions<T>): Promise<ResourceData<T>> {
+  const key = getResourceCacheKey(userId, resource);
+
+  try {
+    const value = await fetchFresh();
+    if (!isValidData(value)) {
+      throw new Error(`The ${resource} response was incomplete.`);
+    }
+
+    const cachedAt = new Date().toISOString();
+    await writeCache(key, { data: value, cachedAt });
+    return { data: value, source: 'network', cachedAt };
+  } catch (networkError) {
+    const cached = await readCache(key, isValidData);
+    if (cached) {
+      return { ...cached, source: 'cache' };
+    }
+    throw networkError;
+  }
+}

@@ -1,0 +1,188 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { FarmRecord } from '../src/types/farm';
+import type { Crop } from '../src/types/crop';
+import {
+  createLocalFarm,
+  enqueueCropCreate,
+  enqueueCropDelete,
+  enqueueCropUpdate,
+  enqueueFarmCreate,
+  enqueueFarmDelete,
+  enqueueFarmUpdate,
+  getFarmQueue,
+  getFarmSyncStateMap,
+  getCropQueue,
+  mergeCropQueue,
+  mergeFarmQueue,
+} from '../src/services/offlineQueueService';
+
+const farmInput = {
+  farm_name: 'Rice Farm',
+  municipality: 'Carmen' as const,
+  area_hectares: 2,
+  primary_crop: 'Rice',
+  latitude: 9.826,
+  longitude: 124.2,
+};
+
+const existingFarm: FarmRecord = {
+  id: '0ddf88d8-9d25-45c4-b48a-41f0a48b76c0',
+  owner_id: 'user-a',
+  farm_name: 'Rice Farm',
+  municipality: 'Carmen',
+  province: 'Bohol',
+  area_hectares: 2,
+  primary_crop: 'Rice',
+  latitude: 9.826,
+  longitude: 124.2,
+  created_at: '2026-10-01T00:00:00.000Z',
+  updated_at: '2026-10-01T00:00:00.000Z',
+};
+
+const crop: Crop = {
+  id: 'ec2e2ec0-885e-4abc-8de6-21062c7af799',
+  farm_id: existingFarm.id,
+  crop_name: 'Rice',
+  variety: 'Sinandomeng',
+  planting_date: '2026-09-01',
+  expected_harvest_date: '2027-01-01',
+  status: 'Growing',
+  notes: null,
+  created_at: '2026-10-01T00:00:00.000Z',
+  updated_at: '2026-10-01T00:00:00.000Z',
+};
+
+beforeEach(async () => {
+  await AsyncStorage.clear();
+});
+
+it('creates a stable UUID farm record owned by the current user', () => {
+  const localFarm = createLocalFarm('user-a', farmInput);
+  expect(localFarm.id).toMatch(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+  );
+  expect(localFarm.owner_id).toBe('user-a');
+});
+
+it('persists queued farms so they can be loaded again later', async () => {
+  const localFarm = createLocalFarm('user-a', farmInput);
+  await enqueueFarmCreate('user-a', localFarm);
+
+  await expect(getFarmQueue('user-a')).resolves.toMatchObject([
+    { operation: 'create', entityId: localFarm.id, payload: localFarm },
+  ]);
+});
+
+it('compacts edits to a pending create into its original create operation', async () => {
+  const localFarm = createLocalFarm('user-a', farmInput);
+  await enqueueFarmCreate('user-a', localFarm);
+  await enqueueFarmUpdate('user-a', { ...localFarm, farm_name: 'Updated Farm' });
+  await enqueueFarmUpdate('user-a', { ...localFarm, farm_name: 'Final Farm' });
+
+  const queue = await getFarmQueue('user-a');
+  expect(queue).toHaveLength(1);
+  expect(queue[0]).toMatchObject({
+    operation: 'create',
+    entityId: localFarm.id,
+    payload: { farm_name: 'Final Farm' },
+  });
+});
+
+it('compacts repeated updates to one latest update', async () => {
+  await enqueueFarmUpdate('user-a', existingFarm);
+  await enqueueFarmUpdate('user-a', { ...existingFarm, farm_name: 'Latest Farm' });
+
+  const queue = await getFarmQueue('user-a');
+  expect(queue).toHaveLength(1);
+  expect(queue[0]).toMatchObject({
+    operation: 'update',
+    payload: { farm_name: 'Latest Farm' },
+  });
+});
+
+it('cancels an unsynced create when that farm is deleted', async () => {
+  const localFarm = createLocalFarm('user-a', farmInput);
+  await enqueueFarmCreate('user-a', localFarm);
+
+  await expect(enqueueFarmDelete('user-a', localFarm.id)).resolves.toBe(
+    'cancelled-create',
+  );
+  await expect(getFarmQueue('user-a')).resolves.toEqual([]);
+});
+
+it('replaces a pending update with a delete for a synced farm', async () => {
+  await enqueueFarmUpdate('user-a', existingFarm);
+  await expect(
+    enqueueFarmDelete('user-a', existingFarm.id),
+  ).resolves.toBe('queued-delete');
+  await expect(getFarmQueue('user-a')).resolves.toMatchObject([
+    { operation: 'delete', entityId: existingFarm.id },
+  ]);
+});
+
+it('isolates queues by authenticated user', async () => {
+  const localFarm = createLocalFarm('user-a', farmInput);
+  await enqueueFarmCreate('user-a', localFarm);
+
+  await expect(getFarmQueue('user-b')).resolves.toEqual([]);
+  expect(getFarmSyncStateMap(await getFarmQueue('user-a')).get(localFarm.id)).toBe(
+    'pending',
+  );
+});
+
+it('merges queued creates and updates without duplicating records, and hides deletes', async () => {
+  const localFarm = createLocalFarm('user-a', farmInput);
+  await enqueueFarmCreate('user-a', localFarm);
+  await enqueueFarmUpdate('user-a', { ...localFarm, farm_name: 'Updated Rice Farm' });
+  const queue = await getFarmQueue('user-a');
+
+  const merged = mergeFarmQueue(
+    [localFarm, { ...existingFarm, id: localFarm.id }],
+    queue,
+  );
+  expect(merged).toHaveLength(1);
+  expect(merged[0]).toMatchObject({
+    id: localFarm.id,
+    farm_name: 'Updated Rice Farm',
+    syncStatus: 'pending',
+  });
+
+  await enqueueFarmDelete('user-a', localFarm.id);
+  expect(mergeFarmQueue([], await getFarmQueue('user-a'))).toEqual([]);
+});
+
+it('keeps Farm and Crop operations in one user-scoped queue and merges Crop changes over cache', async () => {
+  await enqueueFarmCreate('user-a', existingFarm);
+  await enqueueCropCreate('user-a', crop);
+  await enqueueCropUpdate('user-a', { ...crop, crop_name: 'Updated Rice' });
+
+  const cropQueue = await getCropQueue('user-a');
+  expect(cropQueue).toHaveLength(1);
+  expect(cropQueue[0]).toMatchObject({
+    entity: 'crop',
+    operation: 'create',
+    payload: { crop_name: 'Updated Rice' },
+  });
+  expect(await getFarmQueue('user-a')).toHaveLength(1);
+  expect(await getCropQueue('user-b')).toEqual([]);
+  expect(
+    mergeCropQueue([crop], cropQueue),
+  ).toMatchObject([{ id: crop.id, crop_name: 'Updated Rice', syncStatus: 'pending' }]);
+
+  await enqueueCropDelete('user-a', crop.id);
+  expect(await getCropQueue('user-a')).toEqual([]);
+  expect(await getFarmQueue('user-a')).toHaveLength(1);
+});
+
+it('compacts repeated Crop updates and an update followed by delete', async () => {
+  await enqueueCropUpdate('user-a', crop);
+  await enqueueCropUpdate('user-a', { ...crop, crop_name: 'Latest rice' });
+  expect(await getCropQueue('user-a')).toMatchObject([
+    { operation: 'update', payload: { crop_name: 'Latest rice' } },
+  ]);
+
+  await enqueueCropDelete('user-a', crop.id);
+  expect(await getCropQueue('user-a')).toMatchObject([
+    { operation: 'delete', entityId: crop.id },
+  ]);
+});

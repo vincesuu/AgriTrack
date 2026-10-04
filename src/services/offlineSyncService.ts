@@ -1,0 +1,338 @@
+import { supabase } from './supabase';
+import { updateCachedResource } from './cacheService';
+import {
+  getOfflineQueue,
+  removeOfflineOperation,
+  setOfflineOperationState,
+  type CropQueueOperation,
+  type FarmQueueOperation,
+  type OfflineQueueOperation,
+} from './offlineQueueService';
+import { isNetworkFailure } from './networkErrors';
+import { isCropArray, isFarmArray } from '../utils/cacheValidators';
+import type { Crop } from '../types/crop';
+import type { FarmRecord } from '../types/farm';
+
+const FARM_COLUMNS =
+  'id, owner_id, farm_name, municipality, province, area_hectares, primary_crop, latitude, longitude, created_at, updated_at';
+const CROP_COLUMNS =
+  'id, farm_id, crop_name, variety, planting_date, expected_harvest_date, status, notes, created_at, updated_at';
+
+export type EntitySyncResult = {
+  synced: number;
+  pending: number;
+  failed: number;
+};
+
+export type FarmSyncResult = EntitySyncResult;
+
+export type OfflineSyncResult = {
+  farms: EntitySyncResult;
+  crops: EntitySyncResult;
+};
+
+let activeSync: Promise<OfflineSyncResult> | null = null;
+
+function getSyncErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'message' in error &&
+    typeof error.message === 'string'
+  ) {
+    return error.message;
+  }
+  return 'Supabase rejected this change.';
+}
+
+function getFarmValues(farm: FarmRecord) {
+  return {
+    farm_name: farm.farm_name,
+    municipality: farm.municipality,
+    province: 'Bohol',
+    area_hectares: farm.area_hectares,
+    primary_crop: farm.primary_crop,
+    latitude: farm.latitude,
+    longitude: farm.longitude,
+  };
+}
+
+function getCropValues(crop: Crop) {
+  return {
+    farm_id: crop.farm_id,
+    crop_name: crop.crop_name,
+    variety: crop.variety,
+    planting_date: crop.planting_date,
+    expected_harvest_date: crop.expected_harvest_date,
+    status: crop.status,
+    notes: crop.notes,
+  };
+}
+
+async function applyFarmOperation(
+  operation: FarmQueueOperation,
+): Promise<FarmRecord | null> {
+  if (operation.operation === 'create') {
+    const { data, error } = await supabase
+      .from('farms')
+      .upsert(
+        {
+          id: operation.payload.id,
+          owner_id: operation.userId,
+          ...getFarmValues(operation.payload),
+        },
+        { onConflict: 'id' },
+      )
+      .select(FARM_COLUMNS)
+      .single();
+    if (error) {
+      throw error;
+    }
+    return data as FarmRecord;
+  }
+
+  if (operation.operation === 'update') {
+    const { data, error } = await supabase
+      .from('farms')
+      .update(getFarmValues(operation.payload))
+      .eq('id', operation.entityId)
+      .eq('owner_id', operation.userId)
+      .select(FARM_COLUMNS)
+      .single();
+    if (error) {
+      throw error;
+    }
+    return data as FarmRecord;
+  }
+
+  const { error } = await supabase
+    .from('farms')
+    .delete()
+    .eq('id', operation.entityId)
+    .eq('owner_id', operation.userId);
+  if (error) {
+    throw error;
+  }
+  return null;
+}
+
+async function applyCropOperation(
+  operation: CropQueueOperation,
+): Promise<Crop | null> {
+  if (operation.operation === 'create') {
+    const { data, error } = await supabase
+      .from('crops')
+      .upsert(
+        { id: operation.payload.id, ...getCropValues(operation.payload) },
+        { onConflict: 'id' },
+      )
+      .select(CROP_COLUMNS)
+      .single();
+    if (error) {
+      throw error;
+    }
+    return data as Crop;
+  }
+
+  if (operation.operation === 'update') {
+    const { data, error } = await supabase
+      .from('crops')
+      .update(getCropValues(operation.payload))
+      .eq('id', operation.entityId)
+      .select(CROP_COLUMNS)
+      .single();
+    if (error) {
+      throw error;
+    }
+    return data as Crop;
+  }
+
+  const { error } = await supabase
+    .from('crops')
+    .delete()
+    .eq('id', operation.entityId);
+  if (error) {
+    throw error;
+  }
+  return null;
+}
+
+async function reconcileFarmCache(
+  userId: string,
+  operation: FarmQueueOperation,
+  serverFarm: FarmRecord | null,
+): Promise<void> {
+  await updateCachedResource(userId, 'farms', isFarmArray, farms => {
+    if (operation.operation === 'delete') {
+      return farms.filter(farm => farm.id !== operation.entityId);
+    }
+    if (!serverFarm) {
+      return farms;
+    }
+    return [serverFarm, ...farms.filter(farm => farm.id !== serverFarm.id)];
+  });
+}
+
+async function reconcileCropCache(
+  userId: string,
+  operation: CropQueueOperation,
+  serverCrop: Crop | null,
+): Promise<void> {
+  await updateCachedResource(userId, 'crops', isCropArray, crops => {
+    if (operation.operation === 'delete') {
+      return crops.filter(crop => crop.id !== operation.entityId);
+    }
+    if (!serverCrop) {
+      return crops;
+    }
+    return [serverCrop, ...crops.filter(crop => crop.id !== serverCrop.id)];
+  });
+}
+
+function addResult(
+  results: OfflineSyncResult,
+  operation: OfflineQueueOperation,
+  outcome: keyof EntitySyncResult,
+): void {
+  const counters =
+    operation.entity === 'farm' ? results.farms : results.crops;
+  counters[outcome] += 1;
+}
+
+async function processQueue(userId: string): Promise<OfflineSyncResult> {
+  const operations = await getOfflineQueue(userId);
+  const farmCreates = operations.filter(
+    (operation): operation is Extract<FarmQueueOperation, { operation: 'create' }> =>
+      operation.entity === 'farm' && operation.operation === 'create',
+  );
+  const orderedOperations = [
+    ...farmCreates,
+    ...operations.filter(
+      operation => operation.entity !== 'farm' || operation.operation !== 'create',
+    ),
+  ];
+
+  for (const operation of orderedOperations) {
+    if (
+      operation.entity === 'crop' &&
+      (operation.operation === 'create' || operation.operation === 'update')
+    ) {
+      const currentQueue = await getOfflineQueue(userId);
+      const farmCreatePending = currentQueue.some(
+        queued =>
+          queued.entity === 'farm' &&
+          queued.operation === 'create' &&
+          queued.entityId === operation.payload.farm_id,
+      );
+      if (farmCreatePending) {
+        await setOfflineOperationState(
+          userId,
+          operation.operationId,
+          'pending',
+          null,
+        );
+        continue;
+      }
+    }
+
+    const { data: authData, error: authError } = await supabase.auth.getSession();
+    if (
+      authError ||
+      authData.session?.user.id !== userId ||
+      !authData.session.access_token
+    ) {
+      throw new Error('The signed-in account changed. Sync was stopped.');
+    }
+
+    await setOfflineOperationState(
+      userId,
+      operation.operationId,
+      'syncing',
+      null,
+    );
+    try {
+      if (operation.entity === 'farm') {
+        const serverFarm = await applyFarmOperation(operation);
+        await reconcileFarmCache(userId, operation, serverFarm);
+      } else {
+        const serverCrop = await applyCropOperation(operation);
+        await reconcileCropCache(userId, operation, serverCrop);
+      }
+      await removeOfflineOperation(userId, operation.operationId);
+    } catch (error) {
+      if (isNetworkFailure(error)) {
+        await setOfflineOperationState(
+          userId,
+          operation.operationId,
+          'pending',
+          null,
+          true,
+        );
+        break;
+      }
+      await setOfflineOperationState(
+        userId,
+        operation.operationId,
+        'failed',
+        getSyncErrorMessage(error),
+        true,
+      );
+    }
+  }
+
+  const remaining = await getOfflineQueue(userId);
+  const results: OfflineSyncResult = {
+    farms: { synced: 0, pending: 0, failed: 0 },
+    crops: { synced: 0, pending: 0, failed: 0 },
+  };
+  for (const operation of operations) {
+    if (!remaining.some(item => item.operationId === operation.operationId)) {
+      addResult(results, operation, 'synced');
+    }
+  }
+  for (const operation of remaining) {
+    addResult(
+      results,
+      operation,
+      operation.state === 'failed' ? 'failed' : 'pending',
+    );
+  }
+  return results;
+}
+
+export async function syncPendingOperations(): Promise<OfflineSyncResult> {
+  if (activeSync) {
+    return activeSync;
+  }
+
+  activeSync = (async () => {
+    const { data, error } = await supabase.auth.getSession();
+    if (error) {
+      throw new Error(`Could not verify your saved session: ${error.message}`);
+    }
+    const userId = data.session?.user.id;
+    if (!userId || !data.session?.access_token) {
+      throw new Error('Please sign in again before syncing saved changes.');
+    }
+    return processQueue(userId);
+  })();
+
+  try {
+    return await activeSync;
+  } finally {
+    activeSync = null;
+  }
+}
+
+export async function syncPendingFarmOperations(): Promise<FarmSyncResult> {
+  const result = await syncPendingOperations();
+  return result.farms;
+}
+
+export async function syncPendingCropOperations(): Promise<EntitySyncResult> {
+  const result = await syncPendingOperations();
+  return result.crops;
+}

@@ -1,0 +1,322 @@
+import { supabase } from './supabase';
+import {
+  fetchResourceWithCache,
+  updateCachedResource,
+} from './cacheService';
+import { isNetworkFailure } from './networkErrors';
+import {
+  createLocalFarm,
+  enqueueFarmCreate,
+  enqueueFarmDelete,
+  enqueueFarmUpdate,
+  getFarmQueue,
+  mergeFarmQueue,
+  removeFarmOperationsForEntity,
+  type FarmWithSyncStatus,
+} from './offlineQueueService';
+import type {
+  CreateFarmInput,
+  FarmRecord,
+  UpdateFarmInput,
+} from '../types/farm';
+import { isFarmArray } from '../utils/cacheValidators';
+
+const FARM_COLUMNS =
+  'id, owner_id, farm_name, municipality, province, area_hectares, primary_crop, latitude, longitude, created_at, updated_at';
+const FARM_RESOURCE = 'farms';
+
+export type FarmReadResult = {
+  data: FarmWithSyncStatus[];
+  source: 'network' | 'cache';
+  cachedAt: string | null;
+  pendingOperations: number;
+  failedOperations: number;
+};
+
+export type FarmMutationResult = {
+  farm: FarmWithSyncStatus;
+  source: 'network' | 'offline';
+};
+
+export type FarmDeleteResult = {
+  source: 'network' | 'offline' | 'cancelled-create';
+};
+
+type SupabaseSessionRead = Awaited<ReturnType<typeof supabase.auth.getSession>>;
+
+let activeSessionRead: Promise<SupabaseSessionRead> | null = null;
+
+async function readPersistedSession(): Promise<SupabaseSessionRead> {
+  const pendingRead = activeSessionRead ?? supabase.auth.getSession();
+  activeSessionRead = pendingRead;
+  try {
+    return await pendingRead;
+  } finally {
+    if (activeSessionRead === pendingRead) {
+      activeSessionRead = null;
+    }
+  }
+}
+
+export async function getLocalAuthenticatedUserId(
+  missingSessionMessage = 'Please sign in again before changing farm records.',
+): Promise<string> {
+  const { data, error } = await readPersistedSession();
+  if (error) {
+    throw new Error(`Could not verify your saved session: ${error.message}`);
+  }
+  if (!data.session?.user?.id || !data.session.access_token) {
+    throw new Error(missingSessionMessage);
+  }
+  return data.session.user.id;
+}
+
+function getFarmValues(input: CreateFarmInput) {
+  return {
+    farm_name: input.farm_name,
+    municipality: input.municipality,
+    province: 'Bohol',
+    area_hectares: input.area_hectares,
+    primary_crop: input.primary_crop,
+    latitude: input.latitude,
+    longitude: input.longitude,
+  };
+}
+
+function failedWriteError(action: string, error: unknown): Error {
+  if (error instanceof Error) {
+    return error;
+  }
+  return new Error(`Could not ${action} farm. Please try again.`);
+}
+
+async function saveFarmCache(
+  userId: string,
+  update: (farms: FarmRecord[]) => FarmRecord[],
+): Promise<void> {
+  await updateCachedResource(userId, FARM_RESOURCE, isFarmArray, update);
+}
+
+export async function getFarms(): Promise<FarmReadResult> {
+  const userId = await getLocalAuthenticatedUserId();
+  let remoteResult:
+    | Awaited<ReturnType<typeof fetchResourceWithCache<FarmRecord[]>>>
+    | null = null;
+  let readError: unknown;
+
+  try {
+    remoteResult = await fetchResourceWithCache({
+      userId,
+      resource: FARM_RESOURCE,
+      isValidData: isFarmArray,
+      fetchFresh: async () => {
+        const { data, error } = await supabase
+          .from('farms')
+          .select(FARM_COLUMNS)
+          .order('created_at', { ascending: false });
+
+        if (error) {
+          throw new Error(`Could not load farms: ${error.message}`);
+        }
+        return data;
+      },
+    });
+  } catch (error) {
+    readError = error;
+  }
+
+  const operations = await getFarmQueue(userId);
+  if (!remoteResult) {
+    if (operations.length === 0) {
+      throw readError;
+    }
+    const localFarms = mergeFarmQueue([], operations);
+    return {
+      data: localFarms,
+      source: 'cache',
+      cachedAt: null,
+      pendingOperations: operations.length,
+      failedOperations: operations.filter(item => item.state === 'failed').length,
+    };
+  }
+
+  return {
+    data: mergeFarmQueue(remoteResult.data, operations),
+    source: remoteResult.source,
+    cachedAt: remoteResult.cachedAt,
+    pendingOperations: operations.length,
+    failedOperations: operations.filter(item => item.state === 'failed').length,
+  };
+}
+
+export async function createFarm(
+  input: CreateFarmInput,
+): Promise<FarmMutationResult> {
+  const ownerId = await getLocalAuthenticatedUserId();
+  const localFarm = createLocalFarm(ownerId, input);
+
+  try {
+    const { data, error } = await supabase
+      .from('farms')
+      .insert({ id: localFarm.id, owner_id: ownerId, ...getFarmValues(input) })
+      .select(FARM_COLUMNS)
+      .single();
+
+    if (error) {
+      if (isNetworkFailure(error)) {
+        throw error;
+      }
+      throw new Error(`Could not create farm: ${error.message}`);
+    }
+    const farm = data as FarmRecord;
+    await saveFarmCache(ownerId, farms => [
+      farm,
+      ...farms.filter(existing => existing.id !== farm.id),
+    ]);
+    return { farm, source: 'network' };
+  } catch (error) {
+    if (!isNetworkFailure(error)) {
+      throw failedWriteError('create', error);
+    }
+    try {
+      await enqueueFarmCreate(ownerId, localFarm);
+    } catch (queueError) {
+      throw new Error(
+        'The connection is unavailable and this farm could not be saved on this device. Please try again.',
+        { cause: queueError },
+      );
+    }
+    return { farm: { ...localFarm, syncStatus: 'pending' }, source: 'offline' };
+  }
+}
+
+export async function updateFarm(
+  id: string,
+  input: UpdateFarmInput,
+  currentFarm: FarmWithSyncStatus,
+): Promise<FarmMutationResult> {
+  const ownerId = await getLocalAuthenticatedUserId();
+  if (currentFarm.id !== id || currentFarm.owner_id !== ownerId) {
+    throw new Error('This farm is not available to the signed-in account.');
+  }
+  const updatedFarm: FarmRecord = {
+    ...currentFarm,
+    ...getFarmValues(input),
+    id,
+    owner_id: ownerId,
+    updated_at: new Date().toISOString(),
+  };
+  delete updatedFarm.syncStatus;
+
+  const existingOperations = await getFarmQueue(ownerId);
+  if (
+    existingOperations.some(
+      operation =>
+        operation.entityId === id && operation.operation === 'create',
+    )
+  ) {
+    try {
+      await enqueueFarmUpdate(ownerId, updatedFarm);
+    } catch (queueError) {
+      throw new Error(
+        'This farm is saved on this device, but its changes could not be stored. Please try again.',
+        { cause: queueError },
+      );
+    }
+    return {
+      farm: { ...updatedFarm, syncStatus: 'pending' },
+      source: 'offline',
+    };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('farms')
+      .update(getFarmValues(input))
+      .eq('id', id)
+      .select(FARM_COLUMNS)
+      .single();
+
+    if (error) {
+      if (isNetworkFailure(error)) {
+        throw error;
+      }
+      throw new Error(`Could not update farm: ${error.message}`);
+    }
+    const farm = data as FarmRecord;
+    await removeFarmOperationsForEntity(ownerId, farm.id);
+    await saveFarmCache(ownerId, farms => [
+      farm,
+      ...farms.filter(existing => existing.id !== farm.id),
+    ]);
+    return { farm, source: 'network' };
+  } catch (error) {
+    if (!isNetworkFailure(error)) {
+      throw failedWriteError('update', error);
+    }
+    try {
+      await enqueueFarmUpdate(ownerId, updatedFarm);
+    } catch (queueError) {
+      throw new Error(
+        'The connection is unavailable and this farm change could not be saved on this device. Please try again.',
+        { cause: queueError },
+      );
+    }
+    return {
+      farm: { ...updatedFarm, syncStatus: 'pending' },
+      source: 'offline',
+    };
+  }
+}
+
+export async function deleteFarm(
+  id: string,
+): Promise<FarmDeleteResult> {
+  const ownerId = await getLocalAuthenticatedUserId();
+  const operations = await getFarmQueue(ownerId);
+  if (
+    operations.some(
+      operation =>
+        operation.entityId === id && operation.operation === 'create',
+    )
+  ) {
+    await enqueueFarmDelete(ownerId, id);
+    return { source: 'cancelled-create' };
+  }
+  try {
+    const { error } = await supabase
+      .from('farms')
+      .delete()
+      .eq('id', id)
+      .select('id')
+      .single();
+
+    if (error) {
+      if (isNetworkFailure(error)) {
+        throw error;
+      }
+      throw new Error(`Could not delete farm: ${error.message}`);
+    }
+    await removeFarmOperationsForEntity(ownerId, id);
+    await saveFarmCache(ownerId, farms =>
+      farms.filter(farm => farm.id !== id),
+    );
+    return { source: 'network' };
+  } catch (error) {
+    if (!isNetworkFailure(error)) {
+      throw failedWriteError('delete', error);
+    }
+    try {
+      const result = await enqueueFarmDelete(ownerId, id);
+      return {
+        source:
+          result === 'cancelled-create' ? 'cancelled-create' : 'offline',
+      };
+    } catch (queueError) {
+      throw new Error(
+        'The connection is unavailable and this farm deletion could not be saved on this device. Please try again.',
+        { cause: queueError },
+      );
+    }
+  }
+}

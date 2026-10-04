@@ -1,0 +1,1375 @@
+import { useCallback, useMemo, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import {
+  Bug,
+  CalendarDays,
+  ClipboardList,
+  CloudSun,
+  Droplets,
+  Leaf,
+  MapPin,
+  NotebookPen,
+  Plus,
+  Sprout,
+  TriangleAlert,
+  X,
+} from 'lucide-react-native';
+import type { LucideIcon } from 'lucide-react-native';
+import EmptyState from '../components/EmptyState';
+import FarmSelector from '../components/FarmSelector';
+import IconActionButton from '../components/IconActionButton';
+import RecordList, { RecordListRow } from '../components/RecordList';
+import RequiredCropSelector from '../components/RequiredCropSelector';
+import CachedDataNotice from '../components/CachedDataNotice';
+import ScreenLayout from '../components/ScreenLayout';
+import SectionHeading from '../components/SectionHeading';
+import StatusLabel from '../components/StatusLabel';
+import { colors, radii, spacing, typography } from '../constants/theme';
+import { getCrops } from '../services/cropService';
+import { getFarms } from '../services/farmService';
+import {
+  createCropProblem,
+  deleteCropProblem,
+  getCropProblems,
+  updateCropProblem,
+} from '../services/cropProblemService';
+import type { Crop } from '../types/crop';
+import type { FarmRecord } from '../types/farm';
+import type {
+  CreateCropProblemInput,
+  CropProblem,
+  CropProblemSeverity,
+  CropProblemStatus,
+  CropProblemType,
+} from '../types/cropProblem';
+
+const PROBLEM_TYPES: CropProblemType[] = [
+  'Pest',
+  'Disease',
+  'Nutrient Deficiency',
+  'Weed',
+  'Weather Damage',
+  'Water Issue',
+  'Other',
+];
+
+const SEVERITIES: CropProblemSeverity[] = [
+  'Low',
+  'Moderate',
+  'High',
+  'Critical',
+];
+
+const STATUSES: CropProblemStatus[] = ['Open', 'Monitoring', 'Resolved'];
+const STATUS_FILTERS: Array<'All' | CropProblemStatus> = [
+  'All',
+  ...STATUSES,
+];
+
+type ProblemFormValues = {
+  farmId: string | null;
+  cropId: string | null;
+  problemType: CropProblemType;
+  severity: CropProblemSeverity;
+  observedDate: string;
+  description: string;
+  status: CropProblemStatus;
+};
+
+function getLocalDateString(): string {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  const day = String(today.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function makeEmptyForm(farmId: string | null): ProblemFormValues {
+  return {
+    farmId,
+    cropId: null,
+    problemType: 'Other',
+    severity: 'Moderate',
+    observedDate: getLocalDateString(),
+    description: '',
+    status: 'Open',
+  };
+}
+
+function validateObservedDate(value: string): string {
+  const date = value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    throw new Error('Observed date must use YYYY-MM-DD format.');
+  }
+
+  const [year, month, day] = date.split('-').map(Number);
+  const parsed = new Date(0);
+  parsed.setUTCHours(0, 0, 0, 0);
+  parsed.setUTCFullYear(year, month - 1, day);
+  if (
+    year < 1 ||
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    throw new Error('Enter a valid observed date.');
+  }
+
+  return date;
+}
+
+function getValidatedInput(
+  values: ProblemFormValues,
+  farms: FarmRecord[],
+  crops: Crop[],
+): CreateCropProblemInput {
+  if (!values.farmId || !farms.some(farm => farm.id === values.farmId)) {
+    throw new Error('Choose a farm for this problem report.');
+  }
+  if (
+    !values.cropId ||
+    !crops.some(
+      crop => crop.id === values.cropId && crop.farm_id === values.farmId,
+    )
+  ) {
+    throw new Error('Choose a crop that belongs to the selected farm.');
+  }
+  if (!PROBLEM_TYPES.includes(values.problemType)) {
+    throw new Error('Choose a problem type.');
+  }
+  if (!SEVERITIES.includes(values.severity)) {
+    throw new Error('Choose a severity.');
+  }
+  if (!STATUSES.includes(values.status)) {
+    throw new Error('Choose a report status.');
+  }
+
+  const description = values.description.trim();
+  if (!description) {
+    throw new Error('Enter a description of the crop problem.');
+  }
+
+  return {
+    farm_id: values.farmId,
+    crop_id: values.cropId,
+    problem_type: values.problemType,
+    severity: values.severity,
+    observed_date: validateObservedDate(values.observedDate),
+    description,
+    status: values.status,
+  };
+}
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
+function formatDate(date: string): string {
+  const [year, month, day] = date.split('-');
+  return `${day}/${month}/${year}`;
+}
+
+function sortProblems(problems: CropProblem[]): CropProblem[] {
+  return [...problems].sort(
+    (first, second) =>
+      second.observed_date.localeCompare(first.observed_date) ||
+      second.created_at.localeCompare(first.created_at),
+  );
+}
+
+const problemIcons: Record<CropProblemType, LucideIcon> = {
+  Pest: Bug,
+  Disease: TriangleAlert,
+  'Nutrient Deficiency': Leaf,
+  Weed: Sprout,
+  'Weather Damage': CloudSun,
+  'Water Issue': Droplets,
+  Other: ClipboardList,
+};
+
+function ProblemsScreen() {
+  const [farms, setFarms] = useState<FarmRecord[]>([]);
+  const [crops, setCrops] = useState<Crop[]>([]);
+  const [problems, setProblems] = useState<CropProblem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingProblemId, setEditingProblemId] = useState<string | null>(null);
+  const [formValues, setFormValues] = useState<ProblemFormValues>(
+    makeEmptyForm(null),
+  );
+  const [formError, setFormError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [deletingProblemId, setDeletingProblemId] = useState<string | null>(
+    null,
+  );
+  const [statusFilter, setStatusFilter] =
+    useState<(typeof STATUS_FILTERS)[number]>('All');
+  const [showingSavedData, setShowingSavedData] = useState(false);
+  const isMutationInProgress = isSaving || deletingProblemId !== null;
+
+  const loadData = useCallback(async (isActive: () => boolean = () => true) => {
+    setIsLoading(true);
+    setLoadError(null);
+    setShowingSavedData(false);
+    try {
+      const [loadedFarms, loadedCrops, loadedProblems] = await Promise.all([
+        getFarms(),
+        getCrops(),
+        getCropProblems(),
+      ]);
+      if (isActive()) {
+        setFarms(loadedFarms.data);
+        setCrops(loadedCrops.data);
+        setProblems(sortProblems(loadedProblems.data));
+        setShowingSavedData(
+          loadedFarms.source === 'cache' ||
+            loadedCrops.source === 'cache' ||
+            loadedProblems.source === 'cache',
+        );
+      }
+    } catch (error) {
+      if (isActive()) {
+        setLoadError(
+          getErrorMessage(
+            error,
+            'Could not load crop problem reports. Check your connection and try again.',
+          ),
+        );
+      }
+    } finally {
+      if (isActive()) {
+        setIsLoading(false);
+      }
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      let isActive = true;
+      loadData(() => isActive);
+      return () => {
+        isActive = false;
+      };
+    }, [loadData]),
+  );
+
+  const updateFormValue = <K extends keyof ProblemFormValues>(
+    key: K,
+    value: ProblemFormValues[K],
+  ) => {
+    setFormValues(current => ({ ...current, [key]: value }));
+    setFormError(null);
+  };
+
+  const selectFarm = (farmId: string) => {
+    setFormValues(current => ({
+      ...current,
+      farmId,
+      cropId: current.farmId === farmId ? current.cropId : null,
+    }));
+    setFormError(null);
+  };
+
+  const openCreateForm = () => {
+    setFormValues(makeEmptyForm(farms[0]?.id ?? null));
+    setEditingProblemId(null);
+    setFormError(null);
+    setActionError(null);
+    setIsFormOpen(true);
+  };
+
+  const openEditForm = (problem: CropProblem) => {
+    setFormValues({
+      farmId: problem.farm_id,
+      cropId: crops.some(
+        crop => crop.id === problem.crop_id && crop.farm_id === problem.farm_id,
+      )
+        ? problem.crop_id
+        : null,
+      problemType: problem.problem_type,
+      severity: problem.severity,
+      observedDate: problem.observed_date,
+      description: problem.description,
+      status: problem.status,
+    });
+    setEditingProblemId(problem.id);
+    setFormError(null);
+    setActionError(null);
+    setIsFormOpen(true);
+  };
+
+  const closeForm = () => {
+    setIsFormOpen(false);
+    setEditingProblemId(null);
+    setFormValues(makeEmptyForm(farms[0]?.id ?? null));
+    setFormError(null);
+  };
+
+  const handleSave = async () => {
+    let input: CreateCropProblemInput;
+    try {
+      input = getValidatedInput(formValues, farms, crops);
+    } catch (error) {
+      setFormError(
+        getErrorMessage(error, 'Check the report details and try again.'),
+      );
+      return;
+    }
+
+    setIsSaving(true);
+    setFormError(null);
+    setActionError(null);
+    try {
+      if (editingProblemId) {
+        const updatedProblem = await updateCropProblem(editingProblemId, input);
+        setProblems(current =>
+          sortProblems(
+            current.map(problem =>
+              problem.id === updatedProblem.id ? updatedProblem : problem,
+            ),
+          ),
+        );
+      } else {
+        const newProblem = await createCropProblem(input);
+        setProblems(current => sortProblems([newProblem, ...current]));
+      }
+      closeForm();
+    } catch (error) {
+      setFormError(
+        getErrorMessage(error, 'Could not save the crop problem report.'),
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDelete = async (problemId: string) => {
+    setDeletingProblemId(problemId);
+    setActionError(null);
+    try {
+      await deleteCropProblem(problemId);
+      setProblems(current =>
+        current.filter(problem => problem.id !== problemId),
+      );
+    } catch (error) {
+      setActionError(
+        getErrorMessage(error, 'Could not delete the crop problem report.'),
+      );
+    } finally {
+      setDeletingProblemId(null);
+    }
+  };
+
+  const confirmDelete = (problem: CropProblem) => {
+    Alert.alert(
+      'Delete problem report?',
+      'This will permanently delete this crop problem report.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => handleDelete(problem.id),
+        },
+      ],
+      { cancelable: true },
+    );
+  };
+
+  const farmNames = useMemo(
+    () => new Map(farms.map(farm => [farm.id, farm.farm_name])),
+    [farms],
+  );
+  const cropNames = useMemo(
+    () => new Map(crops.map(crop => [crop.id, crop.crop_name])),
+    [crops],
+  );
+  const cropsForSelectedFarm = crops.filter(
+    crop => crop.farm_id === formValues.farmId,
+  );
+  const visibleProblems = problems.filter(
+    problem => statusFilter === 'All' || problem.status === statusFilter,
+  );
+  const statusCounts = {
+    All: problems.length,
+    Open: problems.filter(problem => problem.status === 'Open').length,
+    Monitoring: problems.filter(problem => problem.status === 'Monitoring')
+      .length,
+    Resolved: problems.filter(problem => problem.status === 'Resolved').length,
+  };
+
+  return (
+    <ScreenLayout
+      variant="problems"
+      title="Crop problems"
+      subtitle="Monitor field concerns and keep each crop’s report in view."
+      keyboardShouldPersistTaps="handled">
+      <CachedDataNotice visible={showingSavedData} variant="prominent" />
+      <View style={styles.sectionHeading}>
+        <View style={styles.collectionHeading}>
+          <SectionHeading title="Field reports" />
+          <View style={styles.countSummary}>
+            {isLoading && problems.length === 0 ? (
+              <Text style={styles.countLabel}>Loading reports</Text>
+            ) : (
+              <>
+                <Text style={styles.countValue}>{problems.length}</Text>
+                <Text style={styles.countLabel}>
+                  {problems.length === 1 ? 'report on file' : 'reports on file'}
+                </Text>
+              </>
+            )}
+          </View>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            isFormOpen ? 'Cancel problem form' : 'Add problem report'
+          }
+          accessibilityState={{
+            disabled: isMutationInProgress || farms.length === 0,
+          }}
+          disabled={isMutationInProgress || farms.length === 0}
+          onPress={isFormOpen ? closeForm : openCreateForm}
+          style={({ pressed }) => [
+            styles.outlineButton,
+            isFormOpen && styles.cancelButton,
+            pressed && styles.outlinePressed,
+            (isMutationInProgress || farms.length === 0) && styles.disabled,
+          ]}>
+          {isFormOpen ? (
+            <X
+              color={colors.text}
+              size={17}
+              strokeWidth={2.2}
+              style={styles.buttonIcon}
+            />
+          ) : (
+            <Plus
+              color={colors.surface}
+              size={18}
+              strokeWidth={2.3}
+              style={styles.buttonIcon}
+            />
+          )}
+          <Text
+            style={[
+              styles.outlineButtonText,
+              !isFormOpen && styles.primaryButtonText,
+            ]}>
+            {isFormOpen ? 'Cancel' : 'Add report'}
+          </Text>
+        </Pressable>
+      </View>
+
+      {actionError ? (
+        <Text accessibilityRole="alert" style={styles.error}>
+          {actionError}
+        </Text>
+      ) : null}
+
+      {isFormOpen ? (
+        <View style={styles.form}>
+          <View style={styles.formHeader}>
+            <View style={styles.formIcon}>
+              <TriangleAlert
+                color={colors.primary}
+                size={20}
+                strokeWidth={2}
+              />
+            </View>
+            <View style={styles.formHeadingText}>
+              <Text style={styles.formTitle}>
+                {editingProblemId ? 'Edit field report' : 'Report a problem'}
+              </Text>
+              <Text style={styles.formSubtitle}>
+                Capture what you observed and where it affects a crop.
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.fieldGroup}>
+            <View style={styles.groupHeading}>
+              <MapPin color={colors.sageDark} size={17} strokeWidth={2} />
+              <Text style={styles.groupTitle}>Location & crop</Text>
+            </View>
+            <Text style={styles.fieldLabel}>Farm *</Text>
+            <View style={styles.selector}>
+              <FarmSelector
+                farms={farms}
+                selectedFarmId={formValues.farmId}
+                onSelect={selectFarm}
+                variant="problem"
+              />
+            </View>
+
+            <View style={styles.cropFieldHeading}>
+              <Text style={styles.fieldLabel}>Affected crop *</Text>
+              <Text style={styles.requiredLabel}>Required</Text>
+            </View>
+            {formValues.farmId ? (
+              <RequiredCropSelector
+                crops={cropsForSelectedFarm}
+                selectedCropId={formValues.cropId}
+                onSelect={cropId => updateFormValue('cropId', cropId)}
+                variant="problem"
+              />
+            ) : (
+              <Text style={styles.helperText}>
+                Choose a farm first. You can then select one of its crops.
+              </Text>
+            )}
+            <Text style={styles.guidance}>
+              Crop problem reports must be linked to a crop on this farm.
+            </Text>
+          </View>
+
+          <View style={styles.fieldGroup}>
+            <View style={styles.groupHeading}>
+              <Bug color={colors.sageDark} size={17} strokeWidth={2} />
+              <Text style={styles.groupTitle}>Problem details</Text>
+            </View>
+            <Text style={styles.fieldLabel}>Problem type *</Text>
+            <OptionButtons
+              accessibilityPrefix="Problem type"
+              disabled={isMutationInProgress}
+              options={PROBLEM_TYPES}
+              selected={formValues.problemType}
+              onSelect={problemType => updateFormValue('problemType', problemType)}
+              variant="type"
+              iconForOption={problemType => problemIcons[problemType]}
+            />
+
+            <Text style={styles.fieldLabel}>Severity *</Text>
+            <OptionButtons
+              accessibilityPrefix="Severity"
+              disabled={isMutationInProgress}
+              options={SEVERITIES}
+              selected={formValues.severity}
+              onSelect={severity => updateFormValue('severity', severity)}
+              variant="severity"
+            />
+          </View>
+
+          <View style={styles.fieldGroup}>
+            <View style={styles.groupHeading}>
+              <CalendarDays color={colors.sageDark} size={17} strokeWidth={2} />
+              <Text style={styles.groupTitle}>Observation</Text>
+            </View>
+            <Text style={styles.fieldLabel}>Observed date *</Text>
+            <TextInput
+              accessibilityLabel="Observed date, required, YYYY-MM-DD"
+              editable={!isMutationInProgress}
+              onChangeText={value => updateFormValue('observedDate', value)}
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor={colors.textMuted}
+              returnKeyType="next"
+              style={styles.input}
+              value={formValues.observedDate}
+            />
+            <Text style={styles.dateHint}>Use year-month-day (YYYY-MM-DD).</Text>
+
+            <View style={styles.notesHeading}>
+              <NotebookPen color={colors.sageDark} size={17} strokeWidth={2} />
+              <Text style={styles.fieldLabel}>Description *</Text>
+            </View>
+            <TextInput
+              accessibilityLabel="Problem description, required"
+              editable={!isMutationInProgress}
+              multiline
+              onChangeText={value => updateFormValue('description', value)}
+              placeholder="Describe what you observed in the field"
+              placeholderTextColor={colors.textMuted}
+              style={[styles.input, styles.descriptionInput]}
+              textAlignVertical="top"
+              value={formValues.description}
+            />
+          </View>
+
+          <View style={styles.fieldGroup}>
+            <View style={styles.groupHeading}>
+              <ClipboardList
+                color={colors.sageDark}
+                size={17}
+                strokeWidth={2}
+              />
+              <Text style={styles.groupTitle}>Report status</Text>
+            </View>
+            <OptionButtons
+              accessibilityPrefix="Report status"
+              disabled={isMutationInProgress}
+              options={STATUSES}
+              selected={formValues.status}
+              onSelect={status => updateFormValue('status', status)}
+              variant="status"
+            />
+          </View>
+
+          {formError ? (
+            <Text accessibilityRole="alert" style={styles.error}>
+              {formError}
+            </Text>
+          ) : null}
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              editingProblemId ? 'Save problem report changes' : 'Save problem report'
+            }
+            accessibilityState={{ disabled: isMutationInProgress }}
+            disabled={isMutationInProgress}
+            onPress={handleSave}
+            style={({ pressed }) => [
+              styles.saveButton,
+              pressed && !isMutationInProgress && styles.savePressed,
+              isMutationInProgress && styles.disabled,
+            ]}>
+            {isSaving ? (
+              <ActivityIndicator color={colors.surface} />
+            ) : (
+              <Text style={styles.saveText}>
+                {editingProblemId ? 'Save changes' : 'Save report'}
+              </Text>
+            )}
+          </Pressable>
+        </View>
+      ) : null}
+
+      {isLoading ? (
+        <View style={styles.loadingCard}>
+          <ActivityIndicator color={colors.primary} />
+          <Text style={styles.loadingText}>Loading problem reports…</Text>
+        </View>
+      ) : loadError ? (
+        <View style={styles.messageCard}>
+          <Text accessibilityRole="alert" style={styles.error}>
+            {loadError}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => loadData()}
+            style={styles.retryButton}>
+            <Text style={styles.outlineButtonText}>Try again</Text>
+          </Pressable>
+        </View>
+      ) : farms.length === 0 ? (
+        <View style={styles.emptyState}>
+          <EmptyState
+            title="Add a farm before reporting crop problems"
+            description="Create a farm and add a crop before creating a crop problem report."
+          />
+        </View>
+      ) : problems.length === 0 ? (
+        <View style={styles.emptyState}>
+          <EmptyState
+            title="No problem reports yet"
+            description="Create a report to keep track of problems observed on your crops."
+          />
+        </View>
+      ) : (
+        <>
+          <View style={styles.filterHeader}>
+            <View>
+              <Text style={styles.filterEyebrow}>REPORT STATUS</Text>
+              <Text style={styles.filterTitle}>Focus your field review</Text>
+            </View>
+            <Text style={styles.visibleCount}>
+              {visibleProblems.length} shown
+            </Text>
+          </View>
+          <View style={styles.filterOptions}>
+            {STATUS_FILTERS.map(filter => (
+              <Pressable
+                key={filter}
+                accessibilityRole="button"
+                accessibilityLabel={`Filter reports ${filter}`}
+                accessibilityState={{ selected: statusFilter === filter }}
+                onPress={() => setStatusFilter(filter)}
+                style={({ pressed }) => [
+                  styles.filterOption,
+                  statusFilter === filter && styles.filterSelected,
+                  pressed && styles.outlinePressed,
+                ]}>
+                <Text
+                  style={[
+                    styles.filterText,
+                    statusFilter === filter && styles.filterTextSelected,
+                  ]}>
+                  {filter}
+                </Text>
+                <Text
+                  style={[
+                    styles.filterCount,
+                    statusFilter === filter && styles.filterCountSelected,
+                  ]}>
+                  {statusCounts[filter]}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+
+          {visibleProblems.length === 0 ? (
+            <EmptyState
+              title={`No ${statusFilter.toLowerCase()} reports`}
+              description="Choose another status filter to see your reports."
+            />
+          ) : (
+            <RecordList variant="glass">
+              {visibleProblems.map((problem, index) => (
+                <RecordListRow
+                  key={problem.id}
+                  isLast={index === visibleProblems.length - 1}>
+                  <View style={styles.reportCard}>
+                    <View style={styles.reportIcon}>
+                      {(() => {
+                        const ProblemIcon = problemIcons[problem.problem_type];
+                        return (
+                          <ProblemIcon
+                            color={colors.primary}
+                            size={20}
+                            strokeWidth={1.9}
+                          />
+                        );
+                      })()}
+                    </View>
+                    <View style={styles.reportContent}>
+                      <View style={styles.reportHeading}>
+                        <Text style={styles.problemType}>
+                          {problem.problem_type}
+                        </Text>
+                        <Text style={styles.dateText}>
+                          {formatDate(problem.observed_date)}
+                        </Text>
+                      </View>
+                      <View style={styles.contextRows}>
+                        <View style={styles.contextRow}>
+                          <MapPin
+                            color={colors.sageDark}
+                            size={14}
+                            strokeWidth={2}
+                          />
+                          <Text style={styles.details}>
+                            {farmNames.get(problem.farm_id) ?? 'Farm unavailable'}
+                          </Text>
+                        </View>
+                        <View style={styles.contextRow}>
+                          <Sprout
+                            color={colors.sageDark}
+                            size={14}
+                            strokeWidth={2}
+                          />
+                          <Text style={styles.cropContext}>
+                            {cropNames.get(problem.crop_id) ?? 'Crop unavailable'}
+                          </Text>
+                        </View>
+                      </View>
+                      <View style={styles.labels}>
+                        <StatusLabel
+                          label={problem.severity}
+                          variant="problem"
+                        />
+                        <StatusLabel
+                          label={problem.status}
+                          variant="problem"
+                        />
+                      </View>
+                      <Text
+                        numberOfLines={4}
+                        style={styles.description}>
+                        {problem.description}
+                      </Text>
+                      <View style={styles.rowActions}>
+                        <IconActionButton
+                          label={`Edit ${problem.problem_type} report`}
+                          action="edit"
+                          variant="farm"
+                          disabled={isMutationInProgress}
+                          onPress={() => openEditForm(problem)}
+                        />
+                        <IconActionButton
+                          label={`Delete ${problem.problem_type} report`}
+                          action="delete"
+                          variant="farm"
+                          disabled={isMutationInProgress}
+                          loading={deletingProblemId === problem.id}
+                          onPress={() => confirmDelete(problem)}
+                        />
+                      </View>
+                    </View>
+                  </View>
+                </RecordListRow>
+              ))}
+            </RecordList>
+          )}
+        </>
+      )}
+    </ScreenLayout>
+  );
+}
+
+type OptionButtonsProps<T extends string> = {
+  accessibilityPrefix: string;
+  disabled: boolean;
+  options: T[];
+  selected: T;
+  onSelect: (value: T) => void;
+  variant?: 'type' | 'severity' | 'status';
+  iconForOption?: (option: T) => LucideIcon | undefined;
+};
+
+function OptionButtons<T extends string>({
+  accessibilityPrefix,
+  disabled,
+  options,
+  selected,
+  onSelect,
+  variant,
+  iconForOption,
+}: OptionButtonsProps<T>) {
+  return (
+    <View style={styles.optionButtons}>
+      {options.map(option => {
+        const isSelected = selected === option;
+        const OptionIcon = iconForOption?.(option);
+        return (
+          <Pressable
+            key={option}
+            accessibilityRole="button"
+            accessibilityLabel={`${accessibilityPrefix} ${option}`}
+            accessibilityState={{ selected: isSelected, disabled }}
+            disabled={disabled}
+            onPress={() => onSelect(option)}
+            style={({ pressed }) => [
+              styles.optionButton,
+              isSelected && styles.optionSelected,
+              isSelected &&
+                variant === 'severity' &&
+                option === 'High' &&
+                styles.highSelected,
+              isSelected &&
+                variant === 'severity' &&
+                option === 'Critical' &&
+                styles.criticalSelected,
+              isSelected &&
+                variant === 'severity' &&
+                option === 'Moderate' &&
+                styles.moderateSelected,
+              isSelected &&
+                variant === 'severity' &&
+                option === 'Low' &&
+                styles.lowSelected,
+              variant === 'type' && styles.typeOptionButton,
+              variant === 'status' && styles.statusOptionButton,
+              pressed && styles.optionPressed,
+              disabled && styles.disabled,
+            ]}>
+            {OptionIcon ? (
+              <OptionIcon
+                color={isSelected ? colors.primary : colors.sageDark}
+                size={16}
+                strokeWidth={1.9}
+              />
+            ) : null}
+            <Text
+              style={[
+                styles.optionText,
+                isSelected && styles.optionTextSelected,
+                isSelected &&
+                  variant === 'severity' &&
+                  option === 'Critical' &&
+                  styles.criticalTextSelected,
+                isSelected &&
+                  variant === 'severity' &&
+                  option === 'High' &&
+                  styles.highTextSelected,
+              ]}>
+              {option}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  sectionHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    marginBottom: spacing.md,
+  },
+  collectionHeading: {
+    flex: 1,
+  },
+  countSummary: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: spacing.xs,
+    marginTop: -spacing.sm,
+  },
+  countValue: {
+    color: colors.primary,
+    fontSize: typography.subtitle,
+    fontWeight: '700',
+  },
+  countLabel: {
+    color: colors.textMuted,
+    fontSize: typography.caption,
+  },
+  outlineButton: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.lg,
+    backgroundColor: colors.forest,
+    shadowColor: colors.forest,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 9,
+    elevation: 2,
+  },
+  buttonIcon: {
+    marginRight: spacing.xs,
+  },
+  cancelButton: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  outlinePressed: {
+    backgroundColor: colors.primaryDark,
+  },
+  outlineButtonText: {
+    color: colors.primary,
+    fontSize: typography.small,
+    fontWeight: '700',
+  },
+  primaryButtonText: {
+    color: colors.surface,
+  },
+  disabled: {
+    opacity: 0.6,
+  },
+  form: {
+    marginBottom: spacing.xl,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.glassBorder,
+    borderRadius: radii.xl,
+    backgroundColor: colors.surfaceGlass,
+    shadowColor: colors.forest,
+    shadowOffset: { width: 0, height: 7 },
+    shadowOpacity: 0.07,
+    shadowRadius: 16,
+    elevation: 2,
+  },
+  formHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    marginBottom: spacing.lg,
+  },
+  formIcon: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.lg,
+    backgroundColor: colors.sage,
+  },
+  formHeadingText: {
+    flex: 1,
+  },
+  formTitle: {
+    color: colors.text,
+    fontSize: typography.body,
+    fontWeight: '700',
+  },
+  formSubtitle: {
+    marginTop: 3,
+    color: colors.textMuted,
+    fontSize: typography.caption,
+    lineHeight: 18,
+  },
+  fieldGroup: {
+    paddingTop: spacing.md,
+    marginTop: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  groupHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  groupTitle: {
+    marginBottom: spacing.md,
+    color: colors.sageDark,
+    fontSize: typography.caption,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  fieldLabel: {
+    marginBottom: spacing.xs,
+    color: colors.text,
+    fontSize: typography.small,
+    fontWeight: '600',
+  },
+  selector: {
+    marginBottom: spacing.md,
+  },
+  cropFieldHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  requiredLabel: {
+    marginBottom: spacing.xs,
+    color: colors.sageDark,
+    fontSize: typography.caption,
+    fontWeight: '700',
+  },
+  helperText: {
+    marginBottom: spacing.xs,
+    color: colors.textMuted,
+    fontSize: typography.caption,
+    lineHeight: 19,
+  },
+  guidance: {
+    marginTop: spacing.xs,
+    color: colors.sageDark,
+    fontSize: typography.caption,
+    lineHeight: 18,
+  },
+  optionButtons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    marginBottom: spacing.lg,
+  },
+  optionButton: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.glassBorder,
+    borderRadius: radii.lg,
+    backgroundColor: 'rgba(255, 255, 255, 0.84)',
+  },
+  typeOptionButton: {
+    paddingHorizontal: spacing.md,
+  },
+  optionSelected: {
+    borderColor: 'rgba(40, 84, 60, 0.35)',
+    backgroundColor: colors.primarySoft,
+    elevation: 1,
+  },
+  lowSelected: {
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
+  },
+  moderateSelected: {
+    borderColor: 'rgba(134, 103, 71, 0.3)',
+    backgroundColor: colors.earthSoft,
+  },
+  highSelected: {
+    borderColor: 'rgba(147, 107, 50, 0.32)',
+    backgroundColor: colors.warningSoft,
+  },
+  criticalSelected: {
+    borderColor: 'rgba(140, 81, 71, 0.32)',
+    backgroundColor: '#F3E5E2',
+  },
+  highTextSelected: {
+    color: colors.warning,
+  },
+  criticalTextSelected: {
+    color: colors.danger,
+  },
+  statusOptionButton: {
+    minWidth: 95,
+  },
+  optionPressed: {
+    backgroundColor: colors.surfaceMuted,
+  },
+  optionText: {
+    color: colors.textMuted,
+    fontSize: typography.caption,
+    fontWeight: '600',
+  },
+  optionTextSelected: {
+    color: colors.primary,
+    fontWeight: '700',
+  },
+  input: {
+    minHeight: 50,
+    marginBottom: spacing.lg,
+    paddingHorizontal: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.glassBorder,
+    borderRadius: radii.lg,
+    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    color: colors.text,
+    fontSize: typography.small,
+  },
+  descriptionInput: {
+    minHeight: 112,
+    paddingTop: spacing.md,
+    marginTop: spacing.sm,
+    marginBottom: 0,
+  },
+  notesHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  dateHint: {
+    marginTop: -spacing.md,
+    marginBottom: spacing.sm,
+    color: colors.textMuted,
+    fontSize: typography.caption,
+  },
+  error: {
+    marginBottom: spacing.md,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: 'rgba(140, 81, 71, 0.16)',
+    borderRadius: radii.md,
+    backgroundColor: 'rgba(242, 236, 227, 0.72)',
+    color: colors.danger,
+    fontSize: typography.small,
+    lineHeight: 20,
+  },
+  saveButton: {
+    minHeight: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: spacing.lg,
+    borderRadius: radii.lg,
+    backgroundColor: colors.forest,
+    shadowColor: colors.forest,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  savePressed: {
+    backgroundColor: colors.primaryDark,
+  },
+  saveText: {
+    color: colors.surface,
+    fontSize: typography.small,
+    fontWeight: '700',
+  },
+  loadingCard: {
+    alignItems: 'center',
+    paddingVertical: spacing.section,
+    borderWidth: 1,
+    borderColor: colors.glassBorder,
+    borderRadius: radii.xl,
+    backgroundColor: colors.surfaceGlass,
+  },
+  loadingText: {
+    marginTop: spacing.sm,
+    color: colors.textMuted,
+    fontSize: typography.small,
+  },
+  retryButton: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    marginTop: spacing.sm,
+    borderColor: colors.glassBorder,
+    borderRadius: radii.lg,
+    backgroundColor: colors.surfaceGlass,
+  },
+  messageCard: {
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.glassBorder,
+    borderRadius: radii.xl,
+    backgroundColor: colors.surfaceGlass,
+  },
+  emptyState: {
+    paddingTop: spacing.xs,
+  },
+  filterHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    marginTop: spacing.xl,
+    marginBottom: spacing.md,
+  },
+  filterEyebrow: {
+    marginBottom: spacing.xs,
+    color: colors.sageDark,
+    fontSize: typography.caption,
+    fontWeight: '700',
+    letterSpacing: 0.9,
+  },
+  filterTitle: {
+    color: colors.text,
+    fontSize: typography.small,
+    fontWeight: '700',
+  },
+  visibleCount: {
+    color: colors.textMuted,
+    fontSize: typography.caption,
+  },
+  filterOptions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    marginBottom: spacing.lg,
+  },
+  filterOption: {
+    minHeight: 42,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.glassBorder,
+    borderRadius: radii.lg,
+    backgroundColor: colors.surfaceGlass,
+  },
+  filterSelected: {
+    borderColor: 'rgba(40, 84, 60, 0.32)',
+    backgroundColor: colors.primarySoft,
+  },
+  filterText: {
+    color: colors.textMuted,
+    fontSize: typography.caption,
+    fontWeight: '600',
+  },
+  filterTextSelected: {
+    color: colors.primary,
+    fontWeight: '700',
+  },
+  filterCount: {
+    minWidth: 20,
+    color: colors.textMuted,
+    fontSize: typography.caption,
+    textAlign: 'center',
+  },
+  filterCountSelected: {
+    color: colors.primary,
+    fontWeight: '700',
+  },
+  reportCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+  },
+  reportIcon: {
+    width: 42,
+    height: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(88, 116, 91, 0.14)',
+    borderRadius: radii.lg,
+    backgroundColor: 'rgba(220, 233, 216, 0.72)',
+  },
+  reportContent: {
+    flex: 1,
+    minWidth: 0,
+  },
+  reportHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    minHeight: 42,
+  },
+  problemType: {
+    flex: 1,
+    color: colors.text,
+    fontSize: typography.subtitle,
+    fontWeight: '700',
+    lineHeight: 24,
+  },
+  dateText: {
+    color: colors.textMuted,
+    fontSize: typography.caption,
+    fontWeight: '600',
+  },
+  contextRows: {
+    gap: spacing.xs,
+    marginTop: spacing.sm,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  contextRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.xs,
+  },
+  labels: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    marginTop: spacing.md,
+  },
+  details: {
+    flex: 1,
+    color: colors.primary,
+    fontSize: typography.small,
+    lineHeight: 20,
+    fontWeight: '600',
+  },
+  cropContext: {
+    flex: 1,
+    color: colors.text,
+    fontSize: typography.small,
+    lineHeight: 20,
+    fontWeight: '600',
+  },
+  description: {
+    marginTop: spacing.md,
+    padding: spacing.md,
+    borderLeftWidth: 2,
+    borderLeftColor: colors.sageDark,
+    backgroundColor: 'rgba(242, 244, 238, 0.8)',
+    color: colors.text,
+    fontSize: typography.small,
+    lineHeight: 21,
+  },
+  rowActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: spacing.sm,
+    marginTop: spacing.md,
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+});
+
+export default ProblemsScreen;
