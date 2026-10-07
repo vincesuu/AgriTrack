@@ -30,6 +30,7 @@ import IconActionButton from '../components/IconActionButton';
 import RecordList, { RecordListRow } from '../components/RecordList';
 import RequiredCropSelector from '../components/RequiredCropSelector';
 import CachedDataNotice from '../components/CachedDataNotice';
+import SyncNotice from '../components/SyncNotice';
 import ScreenLayout from '../components/ScreenLayout';
 import SectionHeading from '../components/SectionHeading';
 import FeatureIcon from '../components/FeatureIcon';
@@ -40,14 +41,16 @@ import { getFarms } from '../services/farmService';
 import {
   createCropProblem,
   deleteCropProblem,
+  getCropProblemQueueSummary,
   getCropProblems,
   updateCropProblem,
 } from '../services/cropProblemService';
+import { syncPendingCropProblemOperations } from '../services/offlineSyncService';
+import type { CropProblemWithSyncStatus } from '../services/offlineQueueService';
 import type { Crop } from '../types/crop';
 import type { FarmRecord } from '../types/farm';
 import type {
   CreateCropProblemInput,
-  CropProblem,
   CropProblemSeverity,
   CropProblemStatus,
   CropProblemType,
@@ -179,7 +182,9 @@ function formatDate(date: string): string {
   return `${day}/${month}/${year}`;
 }
 
-function sortProblems(problems: CropProblem[]): CropProblem[] {
+function sortProblems(
+  problems: CropProblemWithSyncStatus[],
+): CropProblemWithSyncStatus[] {
   return [...problems].sort(
     (first, second) =>
       second.observed_date.localeCompare(first.observed_date) ||
@@ -200,7 +205,7 @@ const problemIcons: Record<CropProblemType, LucideIcon> = {
 function ProblemsScreen() {
   const [farms, setFarms] = useState<FarmRecord[]>([]);
   const [crops, setCrops] = useState<Crop[]>([]);
-  const [problems, setProblems] = useState<CropProblem[]>([]);
+  const [problems, setProblems] = useState<CropProblemWithSyncStatus[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -217,13 +222,36 @@ function ProblemsScreen() {
   const [statusFilter, setStatusFilter] =
     useState<(typeof STATUS_FILTERS)[number]>('All');
   const [showingSavedData, setShowingSavedData] = useState(false);
+  const [pendingOperations, setPendingOperations] = useState(0);
+  const [failedOperations, setFailedOperations] = useState(0);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const isMutationInProgress = isSaving || deletingProblemId !== null;
 
-  const loadData = useCallback(async (isActive: () => boolean = () => true) => {
+  const loadData = useCallback(async (
+    isActive: () => boolean = () => true,
+    shouldSync = true,
+  ) => {
     setIsLoading(true);
     setLoadError(null);
     setShowingSavedData(false);
+    setSyncNotice(null);
     try {
+      if (shouldSync) {
+        setIsSyncing(true);
+        try {
+          await syncPendingCropProblemOperations();
+        } catch (error) {
+          setSyncNotice(
+            `Could not sync yet: ${getErrorMessage(
+              error,
+              'Saved crop problem changes remain on this device.',
+            )}`,
+          );
+        } finally {
+          setIsSyncing(false);
+        }
+      }
       const [loadedFarms, loadedCrops, loadedProblems] = await Promise.all([
         getFarms(),
         getCrops(),
@@ -233,6 +261,8 @@ function ProblemsScreen() {
         setFarms(loadedFarms.data);
         setCrops(loadedCrops.data);
         setProblems(sortProblems(loadedProblems.data));
+        setPendingOperations(loadedProblems.pendingOperations);
+        setFailedOperations(loadedProblems.failedOperations);
         setShowingSavedData(
           loadedFarms.source === 'cache' ||
             loadedCrops.source === 'cache' ||
@@ -290,7 +320,7 @@ function ProblemsScreen() {
     setIsFormOpen(true);
   };
 
-  const openEditForm = (problem: CropProblem) => {
+  const openEditForm = (problem: CropProblemWithSyncStatus) => {
     setFormValues({
       farmId: problem.farm_id,
       cropId: crops.some(
@@ -317,6 +347,21 @@ function ProblemsScreen() {
     setFormError(null);
   };
 
+  const refreshQueueSummary = async () => {
+    try {
+      const summary = await getCropProblemQueueSummary();
+      setPendingOperations(summary.pendingOperations);
+      setFailedOperations(summary.failedOperations);
+    } catch (error) {
+      setSyncNotice(
+        `Crop problem changes were saved, but sync status could not be refreshed: ${getErrorMessage(
+          error,
+          'Please reload this screen.',
+        )}`,
+      );
+    }
+  };
+
   const handleSave = async () => {
     let input: CreateCropProblemInput;
     try {
@@ -333,18 +378,30 @@ function ProblemsScreen() {
     setActionError(null);
     try {
       if (editingProblemId) {
-        const updatedProblem = await updateCropProblem(editingProblemId, input);
+        const currentProblem = problems.find(
+          problem => problem.id === editingProblemId,
+        );
+        if (!currentProblem) {
+          setFormError('This crop problem is no longer available. Reload and try again.');
+          return;
+        }
+        const result = await updateCropProblem(
+          editingProblemId,
+          input,
+          currentProblem,
+        );
         setProblems(current =>
           sortProblems(
             current.map(problem =>
-              problem.id === updatedProblem.id ? updatedProblem : problem,
+              problem.id === result.problem.id ? result.problem : problem,
             ),
           ),
         );
       } else {
-        const newProblem = await createCropProblem(input);
-        setProblems(current => sortProblems([newProblem, ...current]));
+        const result = await createCropProblem(input);
+        setProblems(current => sortProblems([result.problem, ...current]));
       }
+      await refreshQueueSummary();
       closeForm();
     } catch (error) {
       setFormError(
@@ -363,6 +420,7 @@ function ProblemsScreen() {
       setProblems(current =>
         current.filter(problem => problem.id !== problemId),
       );
+      await refreshQueueSummary();
     } catch (error) {
       setActionError(
         getErrorMessage(error, 'Could not delete the crop problem report.'),
@@ -372,7 +430,7 @@ function ProblemsScreen() {
     }
   };
 
-  const confirmDelete = (problem: CropProblem) => {
+  const confirmDelete = (problem: CropProblemWithSyncStatus) => {
     Alert.alert(
       'Delete problem report?',
       'This will permanently delete this crop problem report.',
@@ -417,6 +475,19 @@ function ProblemsScreen() {
       subtitle="Monitor field concerns and keep each crop’s report in view."
       keyboardShouldPersistTaps="handled">
       <CachedDataNotice visible={showingSavedData} variant="prominent" />
+      <SyncNotice
+        itemLabel="crop problem"
+        pendingCount={pendingOperations}
+        failedCount={failedOperations}
+        isSyncing={isSyncing}
+        onSync={() => loadData(() => true)}
+        variant="prominent"
+      />
+      {syncNotice ? (
+        <Text accessibilityRole="alert" style={styles.error}>
+          {syncNotice}
+        </Text>
+      ) : null}
       <View style={styles.sectionHeading}>
         <View style={styles.collectionHeading}>
           <SectionHeading title="Field reports" />
@@ -745,6 +816,18 @@ function ProblemsScreen() {
                         <Text style={styles.dateText}>
                           {formatDate(problem.observed_date)}
                         </Text>
+                        {problem.syncStatus ? (
+                          <StatusLabel
+                            label={
+                              problem.syncStatus === 'failed'
+                                ? 'Sync failed'
+                                : problem.syncStatus === 'syncing'
+                                  ? 'Syncing'
+                                  : 'Pending sync'
+                            }
+                            tone={problem.syncStatus === 'failed' ? 'amber' : 'green'}
+                          />
+                        ) : null}
                       </View>
                       <View style={styles.contextRows}>
                         <View style={styles.contextRow}>

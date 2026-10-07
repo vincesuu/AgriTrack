@@ -1,124 +1,434 @@
 import { supabase } from './supabase';
-import { fetchResourceWithCache } from './cacheService';
-import type { ResourceData } from './cacheService';
-import { isCropProblemArray } from '../utils/cacheValidators';
+import {
+  fetchResourceWithCache,
+  updateCachedResource,
+  updateCachedResourceStrict,
+} from './cacheService';
+import {
+  createLocalCropProblem,
+  enqueueCropProblemCreate,
+  enqueueCropProblemDelete,
+  enqueueCropProblemUpdate,
+  getCropProblemQueue,
+  getCropQueue,
+  getFarmQueue,
+  mergeCropProblemQueue,
+  removeCropProblemOperationsForEntity,
+  type CropProblemWithSyncStatus,
+} from './offlineQueueService';
+import { isNetworkFailure } from './networkErrors';
+import { getCrops } from './cropService';
+import { getFarms, getLocalAuthenticatedUserId } from './farmService';
 import type {
   CreateCropProblemInput,
   CropProblem,
   UpdateCropProblemInput,
 } from '../types/cropProblem';
+import { isCropProblemArray } from '../utils/cacheValidators';
 
 const CROP_PROBLEM_COLUMNS =
   'id, farm_id, crop_id, problem_type, severity, observed_date, description, status, created_at, updated_at';
+const CROP_PROBLEM_RESOURCE = 'crop-problems';
+const PROBLEM_TYPES = [
+  'Pest',
+  'Disease',
+  'Nutrient Deficiency',
+  'Weed',
+  'Weather Damage',
+  'Water Issue',
+  'Other',
+] as const;
+const SEVERITIES = ['Low', 'Moderate', 'High', 'Critical'] as const;
+const STATUSES = ['Open', 'Monitoring', 'Resolved'] as const;
 
-async function requireAuthenticatedUser(): Promise<void> {
-  const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user) {
-    throw new Error('Please sign in again to manage crop problem reports.');
+export type CropProblemReadResult = {
+  data: CropProblemWithSyncStatus[];
+  source: 'network' | 'cache';
+  cachedAt: string | null;
+  pendingOperations: number;
+  failedOperations: number;
+};
+
+export type CropProblemMutationResult = {
+  problem: CropProblemWithSyncStatus;
+  source: 'network' | 'offline';
+};
+
+export type CropProblemDeleteResult = {
+  source: 'network' | 'offline' | 'cancelled-create';
+};
+
+export type CropProblemQueueSummary = {
+  pendingOperations: number;
+  failedOperations: number;
+};
+
+function getProblemValues(input: CreateCropProblemInput | UpdateCropProblemInput) {
+  return {
+    farm_id: input.farm_id,
+    crop_id: input.crop_id,
+    problem_type: input.problem_type,
+    severity: input.severity,
+    observed_date: input.observed_date,
+    description: input.description,
+    status: input.status,
+  };
+}
+
+function validateInput(input: CreateCropProblemInput): void {
+  if (typeof input.farm_id !== 'string' || input.farm_id.trim() === '') {
+    throw new Error('Choose a farm for this problem report.');
+  }
+  if (typeof input.crop_id !== 'string' || input.crop_id.trim() === '') {
+    throw new Error('Choose a crop that belongs to the selected farm.');
+  }
+  if (!PROBLEM_TYPES.includes(input.problem_type)) {
+    throw new Error('Choose a problem type.');
+  }
+  if (!SEVERITIES.includes(input.severity)) {
+    throw new Error('Choose a severity.');
+  }
+  if (!STATUSES.includes(input.status)) {
+    throw new Error('Choose a report status.');
+  }
+  if (
+    typeof input.observed_date !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(input.observed_date)
+  ) {
+    throw new Error('Observed date must use YYYY-MM-DD format.');
+  }
+  const [year, month, day] = input.observed_date.split('-').map(Number);
+  const date = new Date(0);
+  date.setUTCHours(0, 0, 0, 0);
+  date.setUTCFullYear(year, month - 1, day);
+  if (
+    year < 1 ||
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    throw new Error('Enter a valid observed date.');
+  }
+  if (typeof input.description !== 'string' || input.description.trim() === '') {
+    throw new Error('Enter a description of the crop problem.');
   }
 }
 
-async function getCachedUserId(): Promise<string> {
-  const { data, error } = await supabase.auth.getSession();
-  if (error || !data.session?.user) {
-    throw new Error('Please sign in again to manage crop problem reports.');
-  }
-  return data.session.user.id;
-}
-
-export async function getCropProblems(): Promise<ResourceData<CropProblem[]>> {
-  const userId = await getCachedUserId();
-  return fetchResourceWithCache({
+async function saveProblemCache(
+  userId: string,
+  update: (problems: CropProblem[]) => CropProblem[],
+): Promise<void> {
+  await updateCachedResource(
     userId,
-    resource: 'crop-problems',
-    isValidData: isCropProblemArray,
-    fetchFresh: async () => {
-      const { data, error } = await supabase
-        .from('crop_problems')
-        .select(CROP_PROBLEM_COLUMNS)
-        .order('observed_date', { ascending: false })
-        .order('created_at', { ascending: false });
+    CROP_PROBLEM_RESOURCE,
+    isCropProblemArray,
+    update,
+  );
+}
 
-      if (error) {
-        throw new Error(
-          'Could not load crop problem reports. Check your connection and try again.',
-        );
-      }
+async function hasPendingParentCreate(
+  userId: string,
+  input: CreateCropProblemInput,
+): Promise<boolean> {
+  const [farmOperations, cropOperations] = await Promise.all([
+    getFarmQueue(userId),
+    getCropQueue(userId),
+  ]);
+  return (
+    farmOperations.some(
+      operation =>
+        operation.entityId === input.farm_id &&
+        operation.operation === 'create',
+    ) ||
+    cropOperations.some(
+      operation =>
+        operation.entityId === input.crop_id &&
+        operation.operation === 'create',
+    )
+  );
+}
 
-      return data;
-    },
-  });
+async function ensureParentsAvailableOffline(
+  userId: string,
+  input: CreateCropProblemInput,
+): Promise<void> {
+  const farms = await getFarms();
+  if (!farms.data.some(farm => farm.id === input.farm_id && farm.owner_id === userId)) {
+    throw new Error(
+      'This farm is not available on this device, so the crop problem could not be saved offline.',
+    );
+  }
+  const crops = await getCrops();
+  if (
+    !crops.data.some(
+      crop => crop.id === input.crop_id && crop.farm_id === input.farm_id,
+    )
+  ) {
+    throw new Error(
+      'Choose a crop saved on this device and linked to the selected farm.',
+    );
+  }
+}
+
+async function queueCreate(
+  userId: string,
+  problem: CropProblem,
+): Promise<CropProblemMutationResult> {
+  try {
+    await enqueueCropProblemCreate(userId, problem);
+    await saveProblemCache(userId, problems => [
+      problem,
+      ...problems.filter(existing => existing.id !== problem.id),
+    ]);
+  } catch (queueError) {
+    throw new Error(
+      'The connection is unavailable and this crop problem could not be saved on this device. Please try again.',
+      { cause: queueError },
+    );
+  }
+  return { problem: { ...problem, syncStatus: 'pending' }, source: 'offline' };
+}
+
+export async function getCropProblems(): Promise<CropProblemReadResult> {
+  const userId = await getLocalAuthenticatedUserId(
+    'Please sign in again to manage crop problem reports.',
+  );
+  let remoteResult:
+    | Awaited<ReturnType<typeof fetchResourceWithCache<CropProblem[]>>>
+    | null = null;
+  let readError: unknown;
+
+  try {
+    remoteResult = await fetchResourceWithCache({
+      userId,
+      resource: CROP_PROBLEM_RESOURCE,
+      isValidData: isCropProblemArray,
+      fetchFresh: async () => {
+        const { data, error } = await supabase
+          .from('crop_problems')
+          .select(CROP_PROBLEM_COLUMNS)
+          .order('observed_date', { ascending: false })
+          .order('created_at', { ascending: false });
+        if (error) {
+          throw error;
+        }
+        return data;
+      },
+    });
+  } catch (error) {
+    readError = error;
+  }
+
+  const operations = await getCropProblemQueue(userId);
+  if (!remoteResult) {
+    if (operations.length === 0) {
+      throw readError;
+    }
+    return {
+      data: mergeCropProblemQueue([], operations),
+      source: 'cache',
+      cachedAt: null,
+      pendingOperations: operations.length,
+      failedOperations: operations.filter(item => item.state === 'failed').length,
+    };
+  }
+  return {
+    ...remoteResult,
+    data: mergeCropProblemQueue(remoteResult.data, operations),
+    pendingOperations: operations.length,
+    failedOperations: operations.filter(item => item.state === 'failed').length,
+  };
+}
+
+export async function getCropProblemQueueSummary(): Promise<CropProblemQueueSummary> {
+  const userId = await getLocalAuthenticatedUserId(
+    'Please sign in again to manage crop problem reports.',
+  );
+  const operations = await getCropProblemQueue(userId);
+  return {
+    pendingOperations: operations.length,
+    failedOperations: operations.filter(item => item.state === 'failed').length,
+  };
 }
 
 export async function createCropProblem(
   input: CreateCropProblemInput,
-): Promise<CropProblem> {
-  await requireAuthenticatedUser();
+): Promise<CropProblemMutationResult> {
+  const userId = await getLocalAuthenticatedUserId(
+    'Please sign in again to manage crop problem reports.',
+  );
+  validateInput(input);
+  const localProblem = createLocalCropProblem(input);
 
-  const { data, error } = await supabase
-    .from('crop_problems')
-    .insert({
-      farm_id: input.farm_id,
-      crop_id: input.crop_id,
-      problem_type: input.problem_type,
-      severity: input.severity,
-      observed_date: input.observed_date,
-      description: input.description,
-      status: input.status,
-    })
-    .select(CROP_PROBLEM_COLUMNS)
-    .single();
-
-  if (error) {
-    throw new Error(
-      'Could not save the crop problem report. Check the details and try again.',
-    );
+  if (await hasPendingParentCreate(userId, input)) {
+    await ensureParentsAvailableOffline(userId, input);
+    return queueCreate(userId, localProblem);
   }
 
-  return data as CropProblem;
+  try {
+    const { data, error } = await supabase
+      .from('crop_problems')
+      .insert({ id: localProblem.id, ...getProblemValues(input) })
+      .select(CROP_PROBLEM_COLUMNS)
+      .single();
+    if (error) {
+      if (isNetworkFailure(error)) {
+        throw error;
+      }
+      throw new Error(`Could not save the crop problem report: ${error.message}`);
+    }
+    const problem = data as CropProblem;
+    await saveProblemCache(userId, problems => [
+      problem,
+      ...problems.filter(existing => existing.id !== problem.id),
+    ]);
+    return { problem, source: 'network' };
+  } catch (error) {
+    if (!isNetworkFailure(error)) {
+      throw error instanceof Error
+        ? error
+        : new Error('Could not save the crop problem report. Please try again.');
+    }
+    await ensureParentsAvailableOffline(userId, input);
+    return queueCreate(userId, localProblem);
+  }
 }
 
 export async function updateCropProblem(
   id: string,
   input: UpdateCropProblemInput,
-): Promise<CropProblem> {
-  await requireAuthenticatedUser();
-
-  const { data, error } = await supabase
-    .from('crop_problems')
-    .update({
-      farm_id: input.farm_id,
-      crop_id: input.crop_id,
-      problem_type: input.problem_type,
-      severity: input.severity,
-      observed_date: input.observed_date,
-      description: input.description,
-      status: input.status,
-    })
-    .eq('id', id)
-    .select(CROP_PROBLEM_COLUMNS)
-    .single();
-
-  if (error) {
-    throw new Error(
-      'Could not update the crop problem report. Check the details and try again.',
-    );
+  currentProblem: CropProblemWithSyncStatus,
+): Promise<CropProblemMutationResult> {
+  const userId = await getLocalAuthenticatedUserId(
+    'Please sign in again to manage crop problem reports.',
+  );
+  if (currentProblem.id !== id) {
+    throw new Error('This crop problem is not available to the signed-in account.');
+  }
+  validateInput(input);
+  const updatedProblem: CropProblem = {
+    id,
+    created_at: currentProblem.created_at,
+    ...getProblemValues(input),
+    updated_at: new Date().toISOString(),
+  };
+  const existingOperations = await getCropProblemQueue(userId);
+  if (
+    existingOperations.some(
+      operation =>
+        operation.entityId === id && operation.operation === 'create',
+    ) ||
+    (await hasPendingParentCreate(userId, input))
+  ) {
+    await ensureParentsAvailableOffline(userId, input);
+    await enqueueCropProblemUpdate(userId, updatedProblem);
+    await saveProblemCache(userId, problems => [
+      updatedProblem,
+      ...problems.filter(problem => problem.id !== updatedProblem.id),
+    ]);
+    return {
+      problem: { ...updatedProblem, syncStatus: 'pending' },
+      source: 'offline',
+    };
   }
 
-  return data as CropProblem;
+  try {
+    const { data, error } = await supabase
+      .from('crop_problems')
+      .update(getProblemValues(input))
+      .eq('id', id)
+      .select(CROP_PROBLEM_COLUMNS)
+      .single();
+    if (error) {
+      if (isNetworkFailure(error)) {
+        throw error;
+      }
+      throw new Error(`Could not update the crop problem report: ${error.message}`);
+    }
+    const problem = data as CropProblem;
+    await removeCropProblemOperationsForEntity(userId, id);
+    await saveProblemCache(userId, problems => [
+      problem,
+      ...problems.filter(existing => existing.id !== problem.id),
+    ]);
+    return { problem, source: 'network' };
+  } catch (error) {
+    if (!isNetworkFailure(error)) {
+      throw error instanceof Error
+        ? error
+        : new Error('Could not update the crop problem report. Please try again.');
+    }
+    await ensureParentsAvailableOffline(userId, input);
+    await enqueueCropProblemUpdate(userId, updatedProblem);
+    await saveProblemCache(userId, problems => [
+      updatedProblem,
+      ...problems.filter(problem => problem.id !== updatedProblem.id),
+    ]);
+    return {
+      problem: { ...updatedProblem, syncStatus: 'pending' },
+      source: 'offline',
+    };
+  }
 }
 
-export async function deleteCropProblem(id: string): Promise<void> {
-  await requireAuthenticatedUser();
+export async function deleteCropProblem(
+  id: string,
+): Promise<CropProblemDeleteResult> {
+  const userId = await getLocalAuthenticatedUserId(
+    'Please sign in again to manage crop problem reports.',
+  );
+  if (
+    (await getCropProblemQueue(userId)).some(
+      operation =>
+        operation.entityId === id && operation.operation === 'create',
+    )
+  ) {
+    await updateCachedResourceStrict(
+      userId,
+      CROP_PROBLEM_RESOURCE,
+      isCropProblemArray,
+      [],
+      problems => problems.filter(problem => problem.id !== id),
+    );
+    await enqueueCropProblemDelete(userId, id);
+    return { source: 'cancelled-create' };
+  }
 
-  const { error } = await supabase
-    .from('crop_problems')
-    .delete()
-    .eq('id', id)
-    .select('id')
-    .single();
-
-  if (error) {
-    throw new Error('Could not delete the crop problem report. Please try again.');
+  try {
+    const { error } = await supabase
+      .from('crop_problems')
+      .delete()
+      .eq('id', id)
+      .select('id')
+      .single();
+    if (error) {
+      if (isNetworkFailure(error)) {
+        throw error;
+      }
+      throw new Error(`Could not delete the crop problem report: ${error.message}`);
+    }
+    await removeCropProblemOperationsForEntity(userId, id);
+    await saveProblemCache(userId, problems =>
+      problems.filter(problem => problem.id !== id),
+    );
+    return { source: 'network' };
+  } catch (error) {
+    if (!isNetworkFailure(error)) {
+      throw error instanceof Error
+        ? error
+        : new Error('Could not delete the crop problem report. Please try again.');
+    }
+    try {
+      await enqueueCropProblemDelete(userId, id);
+      await saveProblemCache(userId, problems =>
+        problems.filter(problem => problem.id !== id),
+      );
+    } catch (queueError) {
+      throw new Error(
+        'The connection is unavailable and this crop problem deletion could not be saved on this device. Please try again.',
+        { cause: queueError },
+      );
+    }
+    return { source: 'offline' };
   }
 }

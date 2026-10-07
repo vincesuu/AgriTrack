@@ -2,9 +2,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { CreateCropInput, Crop } from '../types/crop';
 import type { CreateFarmInput, FarmRecord } from '../types/farm';
 import type { Activity, CreateActivityInput } from '../types/activity';
+import type {
+  CreateCropProblemInput,
+  CropProblem,
+} from '../types/cropProblem';
 import {
   isActivityRecordData,
   isCropRecordData,
+  isCropProblemRecordData,
   isFarmRecordData,
 } from '../utils/cacheValidators';
 import { createUuidV4 } from '../utils/uuid';
@@ -12,7 +17,7 @@ import { createUuidV4 } from '../utils/uuid';
 export type SyncState = 'pending' | 'syncing' | 'failed';
 export type FarmSyncState = SyncState;
 
-type OperationBase<Entity extends 'farm' | 'crop' | 'activity'> = {
+type OperationBase<Entity extends 'farm' | 'crop' | 'activity' | 'cropProblem'> = {
   operationId: string;
   userId: string;
   entity: Entity;
@@ -26,6 +31,7 @@ type OperationBase<Entity extends 'farm' | 'crop' | 'activity'> = {
 type FarmOperationBase = OperationBase<'farm'>;
 type CropOperationBase = OperationBase<'crop'>;
 type ActivityOperationBase = OperationBase<'activity'>;
+type CropProblemOperationBase = OperationBase<'cropProblem'>;
 
 export type FarmCreateOperation = FarmOperationBase & {
   operation: 'create';
@@ -69,6 +75,20 @@ export type ActivityDeleteOperation = ActivityOperationBase & {
   operation: 'delete';
 };
 
+export type CropProblemCreateOperation = CropProblemOperationBase & {
+  operation: 'create';
+  payload: CropProblem;
+};
+
+export type CropProblemUpdateOperation = CropProblemOperationBase & {
+  operation: 'update';
+  payload: CropProblem;
+};
+
+export type CropProblemDeleteOperation = CropProblemOperationBase & {
+  operation: 'delete';
+};
+
 export type FarmQueueOperation =
   | FarmCreateOperation
   | FarmUpdateOperation
@@ -84,10 +104,16 @@ export type ActivityQueueOperation =
   | ActivityUpdateOperation
   | ActivityDeleteOperation;
 
+export type CropProblemQueueOperation =
+  | CropProblemCreateOperation
+  | CropProblemUpdateOperation
+  | CropProblemDeleteOperation;
+
 export type OfflineQueueOperation =
   | FarmQueueOperation
   | CropQueueOperation
-  | ActivityQueueOperation;
+  | ActivityQueueOperation
+  | CropProblemQueueOperation;
 
 export type FarmWithSyncStatus = FarmRecord & {
   syncStatus?: FarmSyncState;
@@ -98,6 +124,10 @@ export type CropWithSyncStatus = Crop & {
 };
 
 export type ActivityWithSyncStatus = Activity & {
+  syncStatus?: SyncState;
+};
+
+export type CropProblemWithSyncStatus = CropProblem & {
   syncStatus?: SyncState;
 };
 
@@ -121,7 +151,8 @@ function isQueueOperation(
     operation.userId !== userId ||
     (operation.entity !== 'farm' &&
       operation.entity !== 'crop' &&
-      operation.entity !== 'activity') ||
+      operation.entity !== 'activity' &&
+      operation.entity !== 'cropProblem') ||
     typeof operation.operationId !== 'string' ||
     typeof operation.entityId !== 'string' ||
     typeof operation.createdAt !== 'string' ||
@@ -161,12 +192,25 @@ function isQueueOperation(
     return operation.operation === 'delete';
   }
 
+  if (operation.entity === 'activity') {
+    if (
+      operation.operation === 'create' ||
+      operation.operation === 'update'
+    ) {
+      return (
+        isActivityRecordData(operation.payload) &&
+        operation.payload.id === operation.entityId
+      );
+    }
+    return operation.operation === 'delete';
+  }
+
   if (
     operation.operation === 'create' ||
     operation.operation === 'update'
   ) {
     return (
-      isActivityRecordData(operation.payload) &&
+      isCropProblemRecordData(operation.payload) &&
       operation.payload.id === operation.entityId
     );
   }
@@ -227,7 +271,9 @@ async function writeQueue(
   }
 }
 
-function createOperationBase<Entity extends 'farm' | 'crop' | 'activity'>(
+function createOperationBase<
+  Entity extends 'farm' | 'crop' | 'activity' | 'cropProblem',
+>(
   userId: string,
   entity: Entity,
   entityId: string,
@@ -284,6 +330,18 @@ export function createLocalActivity(input: CreateActivityInput): Activity {
   };
 }
 
+export function createLocalCropProblem(
+  input: CreateCropProblemInput,
+): CropProblem {
+  const now = new Date().toISOString();
+  return {
+    id: createUuidV4(),
+    ...input,
+    created_at: now,
+    updated_at: now,
+  };
+}
+
 export async function getFarmQueue(
   userId: string,
 ): Promise<FarmQueueOperation[]> {
@@ -306,6 +364,15 @@ export async function getActivityQueue(
   return (await readQueue(userId)).filter(
     (operation): operation is ActivityQueueOperation =>
       operation.entity === 'activity',
+  );
+}
+
+export async function getCropProblemQueue(
+  userId: string,
+): Promise<CropProblemQueueOperation[]> {
+  return (await readQueue(userId)).filter(
+    (operation): operation is CropProblemQueueOperation =>
+      operation.entity === 'cropProblem',
   );
 }
 
@@ -675,6 +742,124 @@ export async function enqueueActivityDelete(
   return 'queued-delete';
 }
 
+export async function enqueueCropProblemCreate(
+  userId: string,
+  problem: CropProblem,
+): Promise<void> {
+  const operations = await readQueue(userId);
+  await writeQueue(userId, [
+    ...operations.filter(
+      operation =>
+        operation.entity !== 'cropProblem' || operation.entityId !== problem.id,
+    ),
+    {
+      ...createOperationBase(userId, 'cropProblem', problem.id),
+      operation: 'create',
+      payload: problem,
+    },
+  ]);
+}
+
+export async function enqueueCropProblemUpdate(
+  userId: string,
+  problem: CropProblem,
+): Promise<void> {
+  const operations = await readQueue(userId);
+  const createOperation = operations.find(
+    (operation): operation is CropProblemCreateOperation =>
+      operation.entity === 'cropProblem' &&
+      operation.entityId === problem.id &&
+      operation.operation === 'create',
+  );
+  if (createOperation) {
+    await writeQueue(userId, [
+      ...operations.filter(
+        operation =>
+          operation.entity !== 'cropProblem' ||
+          operation.entityId !== problem.id,
+      ),
+      {
+        ...createOperation,
+        payload: problem,
+        state: 'pending',
+        lastError: null,
+      },
+    ]);
+    return;
+  }
+
+  const previousUpdate = operations.find(
+    (operation): operation is CropProblemUpdateOperation =>
+      operation.entity === 'cropProblem' &&
+      operation.entityId === problem.id &&
+      operation.operation === 'update',
+  );
+  const updateOperation: CropProblemUpdateOperation = previousUpdate
+    ? { ...previousUpdate, payload: problem, state: 'pending', lastError: null }
+    : {
+        ...createOperationBase(userId, 'cropProblem', problem.id),
+        operation: 'update',
+        payload: problem,
+      };
+  await writeQueue(userId, [
+    ...operations.filter(
+      operation =>
+        operation.entity !== 'cropProblem' ||
+        operation.entityId !== problem.id ||
+        operation.operation !== 'update',
+    ),
+    updateOperation,
+  ]);
+}
+
+export async function enqueueCropProblemDelete(
+  userId: string,
+  problemId: string,
+): Promise<'cancelled-create' | 'queued-delete'> {
+  const operations = await readQueue(userId);
+  const hasCreate = operations.some(
+    operation =>
+      operation.entity === 'cropProblem' &&
+      operation.entityId === problemId &&
+      operation.operation === 'create',
+  );
+  if (hasCreate) {
+    await writeQueue(
+      userId,
+      operations.filter(
+        operation =>
+          operation.entity !== 'cropProblem' || operation.entityId !== problemId,
+      ),
+    );
+    return 'cancelled-create';
+  }
+
+  const remaining = operations.filter(
+    operation =>
+      operation.entity !== 'cropProblem' ||
+      operation.entityId !== problemId ||
+      operation.operation !== 'update',
+  );
+  if (
+    remaining.some(
+      operation =>
+        operation.entity === 'cropProblem' &&
+        operation.entityId === problemId &&
+        operation.operation === 'delete',
+    )
+  ) {
+    return 'queued-delete';
+  }
+  await writeQueue(userId, [
+    ...remaining,
+    {
+      ...createOperationBase(userId, 'cropProblem', problemId),
+      operation: 'delete',
+    },
+  ]);
+  return 'queued-delete';
+}
+
 export function mergeFarmQueue(
   farms: FarmRecord[],
   operations: FarmQueueOperation[],
@@ -743,6 +928,30 @@ export function mergeActivityQueue(
   return [...merged.values()].sort(
     (first, second) =>
       second.activity_date.localeCompare(first.activity_date) ||
+      second.created_at.localeCompare(first.created_at),
+  );
+}
+
+export function mergeCropProblemQueue(
+  problems: CropProblem[],
+  operations: CropProblemQueueOperation[],
+): CropProblemWithSyncStatus[] {
+  const merged = new Map<string, CropProblemWithSyncStatus>(
+    problems.map(problem => [problem.id, problem]),
+  );
+  for (const operation of operations) {
+    if (operation.operation === 'delete') {
+      merged.delete(operation.entityId);
+      continue;
+    }
+    merged.set(operation.entityId, {
+      ...operation.payload,
+      syncStatus: operation.state,
+    });
+  }
+  return [...merged.values()].sort(
+    (first, second) =>
+      second.observed_date.localeCompare(first.observed_date) ||
       second.created_at.localeCompare(first.created_at),
   );
 }
@@ -856,6 +1065,20 @@ export async function removeActivityOperationsForEntity(
     operations.filter(
       operation =>
         operation.entity !== 'activity' || operation.entityId !== entityId,
+    ),
+  );
+}
+
+export async function removeCropProblemOperationsForEntity(
+  userId: string,
+  entityId: string,
+): Promise<void> {
+  const operations = await readQueue(userId);
+  await writeQueue(
+    userId,
+    operations.filter(
+      operation =>
+        operation.entity !== 'cropProblem' || operation.entityId !== entityId,
     ),
   );
 }

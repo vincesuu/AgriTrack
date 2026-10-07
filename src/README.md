@@ -20,10 +20,10 @@ The Crop Problems destination reads and manages reports for farms and crops retu
 by the authenticated user's existing services; Supabase RLS remains the ownership boundary.
 Farms, crops, activities, and crop problem reports keep an AsyncStorage cache
 scoped to the locally persisted authenticated Supabase user ID. If a refresh fails,
-screens can show the last saved records with a stale-data notice. Farm, Crop, and
-Activity writes that fail specifically for connectivity reasons are saved to the
-shared offline queue and merged over cached reads. Other server, authentication, and
-validation errors are not queued. Crop problem report writes remain online-only.
+screens can show the last saved records with a stale-data notice. Farm, Crop,
+Activity, and Crop Problem writes that fail specifically for connectivity reasons
+are saved to the shared offline queue and merged over cached reads. Other server,
+authentication, and validation errors are not queued.
 Cache entries remain on-device after sign-out but are inaccessible without a matching
 authenticated session.
 For Phase 2A farm updates, the latest local edit is applied when connectivity returns;
@@ -36,9 +36,12 @@ visible as failed and can be retried; it is not discarded. Activity create, upda
 delete operations also use the shared queue, with local UUIDs, latest-edit compaction,
 and immediate local visibility. Activity synchronization waits for pending Farm and Crop
 creates and processes those dependencies first. Successful Activity sync reconciles its
-cache before removing the queued operation; failed sync retains it. Crop problem report
-writes remain online-only. Crop create, update, and delete operations also use this same
-queue and sync flow, with queued Crop edits applying the latest local edit. Crop creates
+cache before removing the queued operation; failed sync retains it. Crop Problem
+create, update, and delete operations use the same queue, cache reconciliation, and
+retry behavior; their required Farm and Crop relationships are respected, so a
+report remains pending until queued parent creates succeed. Crop create, update, and
+delete operations also use this same queue and sync flow, with queued Crop edits
+applying the latest local edit. Crop creates
 linked to a pending Farm create remain queued until that Farm is confirmed by Supabase; each screen
 shows its own pending Crop or Farm operation counts.
 The Weather destination fetches current conditions and a 5-day forecast directly from Open-Meteo

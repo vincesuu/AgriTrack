@@ -201,6 +201,7 @@ it('keeps Activity dependent on pending Crop and Farm creates when a parent fail
     farms: { synced: 0, pending: 0, failed: 1 },
     crops: { synced: 0, pending: 1, failed: 0 },
     activities: { synced: 0, pending: 1, failed: 0 },
+    cropProblems: { synced: 0, pending: 0, failed: 0 },
   });
   expect(requestedTables).toEqual(['farms']);
   expect(queries.get('crops')?.upsert).not.toHaveBeenCalled();
@@ -232,6 +233,7 @@ it('leaves Activity pending when its Crop create fails even after the Farm synce
     farms: { synced: 1, pending: 0, failed: 0 },
     crops: { synced: 0, pending: 0, failed: 1 },
     activities: { synced: 0, pending: 1, failed: 0 },
+    cropProblems: { synced: 0, pending: 0, failed: 0 },
   });
   expect(requestedTables).toEqual(['farms', 'crops']);
   expect(queries.get('activities')?.upsert).not.toHaveBeenCalled();

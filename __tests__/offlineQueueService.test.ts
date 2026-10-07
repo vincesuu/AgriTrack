@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { FarmRecord } from '../src/types/farm';
 import type { Activity } from '../src/types/activity';
 import type { Crop } from '../src/types/crop';
+import type { CropProblem } from '../src/types/cropProblem';
 import {
   enqueueActivityCreate,
   enqueueActivityDelete,
@@ -20,6 +21,11 @@ import {
   getCropQueue,
   mergeCropQueue,
   mergeFarmQueue,
+  enqueueCropProblemCreate,
+  enqueueCropProblemDelete,
+  enqueueCropProblemUpdate,
+  getCropProblemQueue,
+  mergeCropProblemQueue,
 } from '../src/services/offlineQueueService';
 
 const farmInput = {
@@ -67,6 +73,19 @@ const activity: Activity = {
   notes: 'Palay seedlings',
   created_at: '2026-10-02T00:00:00.000Z',
   updated_at: '2026-10-02T00:00:00.000Z',
+};
+
+const cropProblem: CropProblem = {
+  id: 'b11f5b8e-0000-4000-8000-000000000001',
+  farm_id: existingFarm.id,
+  crop_id: crop.id,
+  problem_type: 'Pest',
+  severity: 'Moderate',
+  observed_date: '2026-10-03',
+  description: 'Leaf damage',
+  status: 'Open',
+  created_at: '2026-10-03T00:00:00.000Z',
+  updated_at: '2026-10-03T00:00:00.000Z',
 };
 
 beforeEach(async () => {
@@ -121,6 +140,56 @@ it('merges queued Activity updates, marks sync state, and hides queued deletes',
   expect(mergeActivityQueue([activity], await getActivityQueue('user-a'))).toEqual(
     [],
   );
+});
+
+it('persists Crop Problem operations and compacts create/update/delete changes', async () => {
+  await enqueueCropProblemCreate('user-a', cropProblem);
+  await enqueueCropProblemUpdate('user-a', {
+    ...cropProblem,
+    description: 'Updated leaf damage',
+  });
+  await enqueueCropProblemUpdate('user-a', {
+    ...cropProblem,
+    description: 'Latest leaf damage',
+  });
+  await expect(getCropProblemQueue('user-a')).resolves.toMatchObject([
+    {
+      operation: 'create',
+      entityId: cropProblem.id,
+      payload: { description: 'Latest leaf damage' },
+    },
+  ]);
+
+  await expect(
+    enqueueCropProblemDelete('user-a', cropProblem.id),
+  ).resolves.toBe('cancelled-create');
+  await expect(getCropProblemQueue('user-a')).resolves.toEqual([]);
+
+  await enqueueCropProblemUpdate('user-a', cropProblem);
+  await enqueueCropProblemUpdate('user-a', {
+    ...cropProblem,
+    description: 'Latest persisted update',
+  });
+  await expect(getCropProblemQueue('user-a')).resolves.toMatchObject([
+    { operation: 'update', payload: { description: 'Latest persisted update' } },
+  ]);
+});
+
+it('merges queued Crop Problem updates and hides queued deletes', async () => {
+  await enqueueCropProblemUpdate('user-a', {
+    ...cropProblem,
+    status: 'Monitoring',
+  });
+  expect(
+    mergeCropProblemQueue([cropProblem], await getCropProblemQueue('user-a')),
+  ).toMatchObject([
+    { id: cropProblem.id, status: 'Monitoring', syncStatus: 'pending' },
+  ]);
+
+  await enqueueCropProblemDelete('user-a', cropProblem.id);
+  expect(
+    mergeCropProblemQueue([cropProblem], await getCropProblemQueue('user-a')),
+  ).toEqual([]);
 });
 
 it('creates a stable UUID farm record owned by the current user', () => {
