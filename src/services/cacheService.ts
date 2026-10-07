@@ -94,6 +94,62 @@ export async function updateCachedResource<T>(
   await writeCache(key, { ...cached, data });
 }
 
+export async function updateCachedResourceStrict<T>(
+  userId: string,
+  resource: string,
+  isValidData: (value: unknown) => value is T,
+  initialData: T,
+  update: (current: T) => T,
+): Promise<void> {
+  const key = getResourceCacheKey(userId, resource);
+  let serialized: string | null;
+  try {
+    serialized = await AsyncStorage.getItem(key);
+  } catch (error) {
+    throw new Error(`Could not read the saved ${resource} cache.`, {
+      cause: error,
+    });
+  }
+
+  let currentData = initialData;
+  let cachedAt = new Date().toISOString();
+  if (serialized !== null) {
+    let value: unknown;
+    try {
+      value = JSON.parse(serialized);
+    } catch (error) {
+      throw new Error(`The saved ${resource} cache is invalid.`, {
+        cause: error,
+      });
+    }
+    if (
+      typeof value !== 'object' ||
+      value === null ||
+      !('data' in value) ||
+      !('cachedAt' in value) ||
+      typeof value.cachedAt !== 'string' ||
+      !Number.isFinite(Date.parse(value.cachedAt)) ||
+      !isValidData(value.data)
+    ) {
+      throw new Error(`The saved ${resource} cache is invalid.`);
+    }
+    currentData = value.data;
+    cachedAt = value.cachedAt;
+  }
+
+  const data = update(currentData);
+  if (!isValidData(data)) {
+    throw new Error(`Skipped invalid ${resource} cache update.`);
+  }
+  try {
+    await AsyncStorage.setItem(key, JSON.stringify({ data, cachedAt }));
+  } catch (error) {
+    throw new Error(`Could not save the updated ${resource} cache.`, {
+      cause: error,
+    });
+  }
+}
+
 export async function fetchResourceWithCache<T>({
   userId,
   resource,

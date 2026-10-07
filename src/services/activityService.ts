@@ -1,121 +1,436 @@
 import { supabase } from './supabase';
-import { fetchResourceWithCache } from './cacheService';
-import type { ResourceData } from './cacheService';
-import { isActivityArray } from '../utils/cacheValidators';
+import {
+  fetchResourceWithCache,
+  updateCachedResource,
+  updateCachedResourceStrict,
+} from './cacheService';
+import {
+  createLocalActivity,
+  enqueueActivityCreate,
+  enqueueActivityDelete,
+  enqueueActivityUpdate,
+  getActivityQueue,
+  getCropQueue,
+  getFarmQueue,
+  mergeActivityQueue,
+  removeActivityOperationsForEntity,
+  type ActivityWithSyncStatus,
+} from './offlineQueueService';
+import { isNetworkFailure } from './networkErrors';
+import {
+  getLocalAuthenticatedUserId,
+  getFarms,
+} from './farmService';
+import { getCrops } from './cropService';
 import type {
   Activity,
   CreateActivityInput,
   UpdateActivityInput,
 } from '../types/activity';
+import { isActivityArray } from '../utils/cacheValidators';
 
 const ACTIVITY_COLUMNS =
   'id, farm_id, crop_id, activity_type, activity_date, notes, created_at, updated_at';
+const ACTIVITY_RESOURCE = 'activities';
+const ACTIVITY_TYPES = [
+  'Land Preparation',
+  'Planting',
+  'Watering',
+  'Fertilizing',
+  'Weeding',
+  'Pest Control',
+  'Harvesting',
+  'Other',
+] as const;
 
-async function requireAuthenticatedUser(): Promise<void> {
-  const { data, error } = await supabase.auth.getUser();
+export type ActivityReadResult = {
+  data: ActivityWithSyncStatus[];
+  source: 'network' | 'cache';
+  cachedAt: string | null;
+  pendingOperations: number;
+  failedOperations: number;
+};
 
-  if (error || !data.user) {
-    throw new Error('Please sign in again to manage activities.');
+export type ActivityMutationResult = {
+  activity: ActivityWithSyncStatus;
+  source: 'network' | 'offline';
+};
+
+export type ActivityDeleteResult = {
+  source: 'network' | 'offline' | 'cancelled-create';
+};
+
+export type ActivityQueueSummary = {
+  pendingOperations: number;
+  failedOperations: number;
+};
+
+function getActivityValues(input: CreateActivityInput | UpdateActivityInput) {
+  return {
+    farm_id: input.farm_id,
+    crop_id: input.crop_id,
+    activity_type: input.activity_type,
+    activity_date: input.activity_date,
+    notes: input.notes,
+  };
+}
+
+function validateActivityInput(input: CreateActivityInput): void {
+  if (typeof input.farm_id !== 'string' || input.farm_id.trim().length === 0) {
+    throw new Error('Choose a farm for this activity.');
+  }
+  if (!ACTIVITY_TYPES.includes(input.activity_type)) {
+    throw new Error('Choose a valid activity type.');
+  }
+  if (
+    input.crop_id !== null &&
+    (typeof input.crop_id !== 'string' || input.crop_id.trim().length === 0)
+  ) {
+    throw new Error('Choose a valid crop for this activity.');
+  }
+  if (
+    typeof input.activity_date !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(input.activity_date)
+  ) {
+    throw new Error('Activity date must use YYYY-MM-DD format.');
+  }
+  const [year, month, day] = input.activity_date.split('-').map(Number);
+  const parsedDate = new Date(0);
+  parsedDate.setUTCHours(0, 0, 0, 0);
+  parsedDate.setUTCFullYear(year, month - 1, day);
+  if (
+    year < 1 ||
+    parsedDate.getUTCFullYear() !== year ||
+    parsedDate.getUTCMonth() !== month - 1 ||
+    parsedDate.getUTCDate() !== day
+  ) {
+    throw new Error('Enter a valid calendar date.');
+  }
+  if (input.notes !== null && typeof input.notes !== 'string') {
+    throw new Error('Activity notes must be text.');
   }
 }
 
-async function getCachedUserId(): Promise<string> {
-  const { data, error } = await supabase.auth.getSession();
-  if (error || !data.session?.user) {
-    throw new Error('Please sign in again to manage activities.');
-  }
-  return data.session.user.id;
+async function saveActivityCache(
+  userId: string,
+  update: (activities: Activity[]) => Activity[],
+): Promise<void> {
+  await updateCachedResource(userId, ACTIVITY_RESOURCE, isActivityArray, update);
 }
 
-export async function getActivities(): Promise<ResourceData<Activity[]>> {
-  const userId = await getCachedUserId();
-  return fetchResourceWithCache({
-    userId,
-    resource: 'activities',
-    isValidData: isActivityArray,
-    fetchFresh: async () => {
-      const { data, error } = await supabase
-        .from('activities')
-        .select(ACTIVITY_COLUMNS)
-        .order('activity_date', { ascending: false })
-        .order('created_at', { ascending: false });
+async function hasPendingParentCreate(
+  userId: string,
+  input: CreateActivityInput,
+): Promise<boolean> {
+  const [farmOperations, cropOperations] = await Promise.all([
+    getFarmQueue(userId),
+    getCropQueue(userId),
+  ]);
+  return (
+    farmOperations.some(
+      operation =>
+        operation.entityId === input.farm_id &&
+        operation.operation === 'create',
+    ) ||
+    (input.crop_id !== null &&
+      cropOperations.some(
+        operation =>
+          operation.entityId === input.crop_id &&
+          operation.operation === 'create',
+      ))
+  );
+}
 
-      if (error) {
-        throw new Error(
-          'Could not load activities. Check your connection and try again.',
-        );
-      }
+async function ensureParentsAvailableOffline(
+  userId: string,
+  input: CreateActivityInput,
+): Promise<void> {
+  const farms = await getFarms();
+  if (!farms.data.some(farm => farm.id === input.farm_id && farm.owner_id === userId)) {
+    throw new Error(
+      'This farm is not available on this device, so the activity could not be saved offline.',
+    );
+  }
 
-      return data;
-    },
-  });
+  if (input.crop_id === null) {
+    return;
+  }
+  const crops = await getCrops();
+  if (
+    !crops.data.some(
+      crop => crop.id === input.crop_id && crop.farm_id === input.farm_id,
+    )
+  ) {
+    throw new Error(
+      'Choose a crop saved on this device and linked to the selected farm.',
+    );
+  }
+}
+
+async function queueActivityCreate(
+  userId: string,
+  activity: Activity,
+): Promise<ActivityMutationResult> {
+  try {
+    await enqueueActivityCreate(userId, activity);
+    await saveActivityCache(userId, activities => [
+      activity,
+      ...activities.filter(existing => existing.id !== activity.id),
+    ]);
+  } catch (queueError) {
+    throw new Error(
+      'The connection is unavailable and this activity could not be saved on this device. Please try again.',
+      { cause: queueError },
+    );
+  }
+  return {
+    activity: { ...activity, syncStatus: 'pending' },
+    source: 'offline',
+  };
+}
+
+export async function getActivities(): Promise<ActivityReadResult> {
+  const userId = await getLocalAuthenticatedUserId(
+    'Please sign in again to manage activities.',
+  );
+  let remoteResult:
+    | Awaited<ReturnType<typeof fetchResourceWithCache<Activity[]>>>
+    | null = null;
+  let readError: unknown;
+
+  try {
+    remoteResult = await fetchResourceWithCache({
+      userId,
+      resource: ACTIVITY_RESOURCE,
+      isValidData: isActivityArray,
+      fetchFresh: async () => {
+        const { data, error } = await supabase
+          .from('activities')
+          .select(ACTIVITY_COLUMNS)
+          .order('activity_date', { ascending: false })
+          .order('created_at', { ascending: false });
+        if (error) {
+          throw error;
+        }
+        return data;
+      },
+    });
+  } catch (error) {
+    readError = error;
+  }
+
+  const operations = await getActivityQueue(userId);
+  if (!remoteResult) {
+    if (operations.length === 0) {
+      throw readError;
+    }
+    return {
+      data: mergeActivityQueue([], operations),
+      source: 'cache',
+      cachedAt: null,
+      pendingOperations: operations.length,
+      failedOperations: operations.filter(item => item.state === 'failed').length,
+    };
+  }
+
+  return {
+    ...remoteResult,
+    data: mergeActivityQueue(remoteResult.data, operations),
+    pendingOperations: operations.length,
+    failedOperations: operations.filter(item => item.state === 'failed').length,
+  };
+}
+
+export async function getActivityQueueSummary(): Promise<ActivityQueueSummary> {
+  const userId = await getLocalAuthenticatedUserId(
+    'Please sign in again to manage activities.',
+  );
+  const operations = await getActivityQueue(userId);
+  return {
+    pendingOperations: operations.length,
+    failedOperations: operations.filter(item => item.state === 'failed').length,
+  };
 }
 
 export async function createActivity(
   input: CreateActivityInput,
-): Promise<Activity> {
-  await requireAuthenticatedUser();
+): Promise<ActivityMutationResult> {
+  const userId = await getLocalAuthenticatedUserId(
+    'Please sign in again to manage activities.',
+  );
+  validateActivityInput(input);
+  const localActivity = createLocalActivity(input);
 
-  const { data, error } = await supabase
-    .from('activities')
-    .insert({
-      farm_id: input.farm_id,
-      crop_id: input.crop_id,
-      activity_type: input.activity_type,
-      activity_date: input.activity_date,
-      notes: input.notes,
-    })
-    .select(ACTIVITY_COLUMNS)
-    .single();
-
-  if (error) {
-    throw new Error(
-      'Could not save the activity. Check the details and try again.',
-    );
+  if (await hasPendingParentCreate(userId, input)) {
+    await ensureParentsAvailableOffline(userId, input);
+    return queueActivityCreate(userId, localActivity);
   }
 
-  return data as Activity;
+  try {
+    const { data, error } = await supabase
+      .from('activities')
+      .insert({ id: localActivity.id, ...getActivityValues(input) })
+      .select(ACTIVITY_COLUMNS)
+      .single();
+    if (error) {
+      if (isNetworkFailure(error)) {
+        throw error;
+      }
+      throw new Error(`Could not save the activity: ${error.message}`);
+    }
+    const activity = data as Activity;
+    await saveActivityCache(userId, activities => [
+      activity,
+      ...activities.filter(existing => existing.id !== activity.id),
+    ]);
+    return { activity, source: 'network' };
+  } catch (error) {
+    if (!isNetworkFailure(error)) {
+      throw error instanceof Error
+        ? error
+        : new Error('Could not save the activity. Please try again.');
+    }
+    await ensureParentsAvailableOffline(userId, input);
+    return queueActivityCreate(userId, localActivity);
+  }
 }
 
 export async function updateActivity(
   id: string,
   input: UpdateActivityInput,
-): Promise<Activity> {
-  await requireAuthenticatedUser();
+  currentActivity: ActivityWithSyncStatus,
+): Promise<ActivityMutationResult> {
+  const userId = await getLocalAuthenticatedUserId(
+    'Please sign in again to manage activities.',
+  );
+  if (currentActivity.id !== id) {
+    throw new Error('This activity is not available to the signed-in account.');
+  }
+  validateActivityInput(input);
+  const updatedActivity: Activity = {
+    id,
+    created_at: currentActivity.created_at,
+    ...getActivityValues(input),
+    updated_at: new Date().toISOString(),
+  };
 
-  const { data, error } = await supabase
-    .from('activities')
-    .update({
-      farm_id: input.farm_id,
-      crop_id: input.crop_id,
-      activity_type: input.activity_type,
-      activity_date: input.activity_date,
-      notes: input.notes,
-    })
-    .eq('id', id)
-    .select(ACTIVITY_COLUMNS)
-    .single();
-
-  if (error) {
-    throw new Error(
-      'Could not update the activity. Check the details and try again.',
-    );
+  const existingOperations = await getActivityQueue(userId);
+  if (
+    existingOperations.some(
+      operation =>
+        operation.entityId === id && operation.operation === 'create',
+    ) ||
+    (await hasPendingParentCreate(userId, input))
+  ) {
+    await ensureParentsAvailableOffline(userId, input);
+    await enqueueActivityUpdate(userId, updatedActivity);
+    await saveActivityCache(userId, activities => [
+      updatedActivity,
+      ...activities.filter(activity => activity.id !== updatedActivity.id),
+    ]);
+    return {
+      activity: { ...updatedActivity, syncStatus: 'pending' },
+      source: 'offline',
+    };
   }
 
-  return data as Activity;
+  try {
+    const { data, error } = await supabase
+      .from('activities')
+      .update(getActivityValues(input))
+      .eq('id', id)
+      .select(ACTIVITY_COLUMNS)
+      .single();
+    if (error) {
+      if (isNetworkFailure(error)) {
+        throw error;
+      }
+      throw new Error(`Could not update the activity: ${error.message}`);
+    }
+    const activity = data as Activity;
+    await removeActivityOperationsForEntity(userId, activity.id);
+    await saveActivityCache(userId, activities => [
+      activity,
+      ...activities.filter(existing => existing.id !== activity.id),
+    ]);
+    return { activity, source: 'network' };
+  } catch (error) {
+    if (!isNetworkFailure(error)) {
+      throw error instanceof Error
+        ? error
+        : new Error('Could not update the activity. Please try again.');
+    }
+    await ensureParentsAvailableOffline(userId, input);
+    await enqueueActivityUpdate(userId, updatedActivity);
+    await saveActivityCache(userId, activities => [
+      updatedActivity,
+      ...activities.filter(activity => activity.id !== updatedActivity.id),
+    ]);
+    return {
+      activity: { ...updatedActivity, syncStatus: 'pending' },
+      source: 'offline',
+    };
+  }
 }
 
-export async function deleteActivity(id: string): Promise<void> {
-  await requireAuthenticatedUser();
+export async function deleteActivity(
+  id: string,
+): Promise<ActivityDeleteResult> {
+  const userId = await getLocalAuthenticatedUserId(
+    'Please sign in again to manage activities.',
+  );
+  if (
+    (await getActivityQueue(userId)).some(
+      operation =>
+        operation.entityId === id && operation.operation === 'create',
+    )
+  ) {
+    await updateCachedResourceStrict(
+      userId,
+      ACTIVITY_RESOURCE,
+      isActivityArray,
+      [],
+      activities => activities.filter(activity => activity.id !== id),
+    );
+    await enqueueActivityDelete(userId, id);
+    return { source: 'cancelled-create' };
+  }
 
-  const { error } = await supabase
-    .from('activities')
-    .delete()
-    .eq('id', id)
-    .select('id')
-    .single();
-
-  if (error) {
-    throw new Error('Could not delete the activity. Please try again.');
+  try {
+    const { error } = await supabase
+      .from('activities')
+      .delete()
+      .eq('id', id)
+      .select('id')
+      .single();
+    if (error) {
+      if (isNetworkFailure(error)) {
+        throw error;
+      }
+      throw new Error(`Could not delete the activity: ${error.message}`);
+    }
+    await removeActivityOperationsForEntity(userId, id);
+    await saveActivityCache(userId, activities =>
+      activities.filter(activity => activity.id !== id),
+    );
+    return { source: 'network' };
+  } catch (error) {
+    if (!isNetworkFailure(error)) {
+      throw error instanceof Error
+        ? error
+        : new Error('Could not delete the activity. Please try again.');
+    }
+    try {
+      await enqueueActivityDelete(userId, id);
+      await saveActivityCache(userId, activities =>
+        activities.filter(activity => activity.id !== id),
+      );
+    } catch (queueError) {
+      throw new Error(
+        'The connection is unavailable and this activity deletion could not be saved on this device. Please try again.',
+        { cause: queueError },
+      );
+    }
+    return { source: 'offline' };
   }
 }

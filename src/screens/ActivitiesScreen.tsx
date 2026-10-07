@@ -33,6 +33,9 @@ import RecordList, { RecordListRow } from '../components/RecordList';
 import ScreenLayout from '../components/ScreenLayout';
 import SectionHeading from '../components/SectionHeading';
 import FeatureIcon from '../components/FeatureIcon';
+import StatusLabel from '../components/StatusLabel';
+import SyncNotice from '../components/SyncNotice';
+import type { ActivityWithSyncStatus } from '../services/offlineQueueService';
 import { colors, radii, spacing, typography } from '../constants/theme';
 import { getCrops } from '../services/cropService';
 import { getFarms } from '../services/farmService';
@@ -40,10 +43,11 @@ import {
   createActivity,
   deleteActivity,
   getActivities,
+  getActivityQueueSummary,
   updateActivity,
 } from '../services/activityService';
+import { syncPendingActivityOperations } from '../services/offlineSyncService';
 import type {
-  Activity,
   ActivityType,
   CreateActivityInput,
 } from '../types/activity';
@@ -178,7 +182,7 @@ function formatActivityDate(value: string): string {
 }
 
 function ActivityScreen() {
-  const [activities, setActivities] = useState<Activity[]>([]);
+  const [activities, setActivities] = useState<ActivityWithSyncStatus[]>([]);
   const [farms, setFarms] = useState<FarmRecord[]>([]);
   const [crops, setCrops] = useState<Crop[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -196,14 +200,34 @@ function ActivityScreen() {
     null,
   );
   const [showingSavedData, setShowingSavedData] = useState(false);
+  const [pendingOperations, setPendingOperations] = useState(0);
+  const [failedOperations, setFailedOperations] = useState(0);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const isMutationInProgress = isSaving || deletingActivityId !== null;
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (shouldSync = true) => {
     setIsLoading(true);
     setLoadError(null);
     setShowingSavedData(false);
+    setSyncNotice(null);
 
     try {
+      if (shouldSync) {
+        setIsSyncing(true);
+        try {
+          await syncPendingActivityOperations();
+        } catch (error) {
+          setSyncNotice(
+            `Could not sync yet: ${getErrorMessage(
+              error,
+              'Saved activity changes remain on this device.',
+            )}`,
+          );
+        } finally {
+          setIsSyncing(false);
+        }
+      }
       const [loadedFarms, loadedCrops, loadedActivities] = await Promise.all([
         getFarms(),
         getCrops(),
@@ -212,6 +236,8 @@ function ActivityScreen() {
       setFarms(loadedFarms.data);
       setCrops(loadedCrops.data);
       setActivities(loadedActivities.data);
+      setPendingOperations(loadedActivities.pendingOperations);
+      setFailedOperations(loadedActivities.failedOperations);
       setShowingSavedData(
         loadedFarms.source === 'cache' ||
           loadedCrops.source === 'cache' ||
@@ -255,7 +281,7 @@ function ActivityScreen() {
     setIsFormOpen(true);
   };
 
-  const openEditForm = (activity: Activity) => {
+  const openEditForm = (activity: ActivityWithSyncStatus) => {
     setFormValues({
       farmId: activity.farm_id,
       cropId:
@@ -283,12 +309,27 @@ function ActivityScreen() {
     setFormError(null);
   };
 
-  const sortActivities = (items: Activity[]) =>
+  const sortActivities = (items: ActivityWithSyncStatus[]) =>
     [...items].sort(
       (first, second) =>
         second.activity_date.localeCompare(first.activity_date) ||
         second.created_at.localeCompare(first.created_at),
     );
+
+  const refreshQueueSummary = async () => {
+    try {
+      const queueSummary = await getActivityQueueSummary();
+      setPendingOperations(queueSummary.pendingOperations);
+      setFailedOperations(queueSummary.failedOperations);
+    } catch (error) {
+      setSyncNotice(
+        `Activity changes were saved, but sync status could not be refreshed: ${getErrorMessage(
+          error,
+          'Please reload this screen.',
+        )}`,
+      );
+    }
+  };
 
   const handleSave = async () => {
     let input: CreateActivityInput;
@@ -307,18 +348,32 @@ function ActivityScreen() {
 
     try {
       if (editingActivityId) {
-        const updatedActivity = await updateActivity(editingActivityId, input);
+        const currentActivity = activities.find(
+          activity => activity.id === editingActivityId,
+        );
+        if (!currentActivity) {
+          setFormError('This activity is no longer available. Reload and try again.');
+          return;
+        }
+        const result = await updateActivity(
+          editingActivityId,
+          input,
+          currentActivity,
+        );
         setActivities(current =>
           sortActivities(
             current.map(activity =>
-              activity.id === updatedActivity.id ? updatedActivity : activity,
+              activity.id === result.activity.id ? result.activity : activity,
             ),
           ),
         );
       } else {
-        const newActivity = await createActivity(input);
-        setActivities(current => sortActivities([newActivity, ...current]));
+        const result = await createActivity(input);
+        setActivities(current =>
+          sortActivities([result.activity, ...current]),
+        );
       }
+      await refreshQueueSummary();
       closeForm();
     } catch (error) {
       setFormError(getErrorMessage(error, 'Could not save the activity.'));
@@ -336,6 +391,7 @@ function ActivityScreen() {
       setActivities(current =>
         current.filter(activity => activity.id !== activityId),
       );
+      await refreshQueueSummary();
     } catch (error) {
       setActionError(getErrorMessage(error, 'Could not delete the activity.'));
     } finally {
@@ -343,7 +399,7 @@ function ActivityScreen() {
     }
   };
 
-  const confirmDelete = (activity: Activity) => {
+  const confirmDelete = (activity: ActivityWithSyncStatus) => {
     Alert.alert(
       'Delete activity?',
       'This will permanently delete this activity record.',
@@ -372,6 +428,19 @@ function ActivityScreen() {
       subtitle="A thoughtful log of the work happening across your farms."
       keyboardShouldPersistTaps="handled">
       <CachedDataNotice visible={showingSavedData} />
+      <SyncNotice
+        itemLabel="activity"
+        pendingCount={pendingOperations}
+        failedCount={failedOperations}
+        isSyncing={isSyncing}
+        onSync={() => loadData(true)}
+        variant="prominent"
+      />
+      {syncNotice ? (
+        <Text accessibilityRole="alert" style={styles.error}>
+          {syncNotice}
+        </Text>
+      ) : null}
       <View style={styles.sectionHeading}>
         <View style={styles.collectionHeading}>
           <SectionHeading title="Activity log" />
@@ -615,7 +684,7 @@ function ActivityScreen() {
           </Text>
           <Pressable
             accessibilityRole="button"
-            onPress={loadData}
+            onPress={() => loadData()}
             style={styles.retryButton}
           >
             <Text style={styles.outlineButtonText}>Try again</Text>
@@ -671,6 +740,18 @@ function ActivityScreen() {
                         <Text style={styles.dateText}>
                           {formatActivityDate(activity.activity_date)}
                         </Text>
+                        {activity.syncStatus ? (
+                          <StatusLabel
+                            label={
+                              activity.syncStatus === 'failed'
+                                ? 'Sync failed'
+                                : activity.syncStatus === 'syncing'
+                                  ? 'Syncing'
+                                  : 'Pending sync'
+                            }
+                            tone={activity.syncStatus === 'failed' ? 'amber' : 'green'}
+                          />
+                        ) : null}
                       </View>
                     </View>
                     <View style={styles.contextRows}>

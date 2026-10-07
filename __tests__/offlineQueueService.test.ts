@@ -1,7 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { FarmRecord } from '../src/types/farm';
+import type { Activity } from '../src/types/activity';
 import type { Crop } from '../src/types/crop';
 import {
+  enqueueActivityCreate,
+  enqueueActivityDelete,
+  enqueueActivityUpdate,
+  getActivityQueue,
+  mergeActivityQueue,
   createLocalFarm,
   enqueueCropCreate,
   enqueueCropDelete,
@@ -52,8 +58,69 @@ const crop: Crop = {
   updated_at: '2026-10-01T00:00:00.000Z',
 };
 
+const activity: Activity = {
+  id: '09b2c807-0d1d-42bf-9d4a-964a3f186077',
+  farm_id: existingFarm.id,
+  crop_id: crop.id,
+  activity_type: 'Planting',
+  activity_date: '2026-10-02',
+  notes: 'Palay seedlings',
+  created_at: '2026-10-02T00:00:00.000Z',
+  updated_at: '2026-10-02T00:00:00.000Z',
+};
+
 beforeEach(async () => {
   await AsyncStorage.clear();
+});
+
+it('persists Activity operations and compacts create edits and repeated updates', async () => {
+  await enqueueActivityCreate('user-a', activity);
+  await enqueueActivityUpdate('user-a', {
+    ...activity,
+    notes: 'First edit',
+  });
+  await enqueueActivityUpdate('user-a', {
+    ...activity,
+    notes: 'Latest edit',
+  });
+
+  const persistedQueue = await getActivityQueue('user-a');
+  expect(persistedQueue).toHaveLength(1);
+  expect(persistedQueue[0]).toMatchObject({
+    operation: 'create',
+    entityId: activity.id,
+    payload: { notes: 'Latest edit' },
+  });
+
+  await enqueueActivityDelete('user-a', activity.id);
+  await expect(getActivityQueue('user-a')).resolves.toEqual([]);
+
+  await enqueueActivityUpdate('user-a', activity);
+  await enqueueActivityUpdate('user-a', {
+    ...activity,
+    notes: 'Latest persisted edit',
+  });
+  await expect(getActivityQueue('user-a')).resolves.toMatchObject([
+    { operation: 'update', payload: { notes: 'Latest persisted edit' } },
+  ]);
+});
+
+it('merges queued Activity updates, marks sync state, and hides queued deletes', async () => {
+  await enqueueActivityUpdate('user-a', {
+    ...activity,
+    notes: 'Updated offline',
+  });
+
+  expect(
+    mergeActivityQueue([activity], await getActivityQueue('user-a')),
+  ).toMatchObject([
+    { id: activity.id, notes: 'Updated offline', syncStatus: 'pending' },
+  ]);
+
+  await enqueueActivityDelete('user-a', activity.id);
+  expect(mergeActivityQueue([activity], await getActivityQueue('user-a'))).toEqual(
+    [],
+  );
 });
 
 it('creates a stable UUID farm record owned by the current user', () => {

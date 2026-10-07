@@ -1,22 +1,33 @@
 import { supabase } from './supabase';
-import { updateCachedResource } from './cacheService';
+import {
+  updateCachedResource,
+  updateCachedResourceStrict,
+} from './cacheService';
 import {
   getOfflineQueue,
   removeOfflineOperation,
   setOfflineOperationState,
   type CropQueueOperation,
+  type ActivityQueueOperation,
   type FarmQueueOperation,
   type OfflineQueueOperation,
 } from './offlineQueueService';
 import { isNetworkFailure } from './networkErrors';
-import { isCropArray, isFarmArray } from '../utils/cacheValidators';
+import {
+  isActivityArray,
+  isCropArray,
+  isFarmArray,
+} from '../utils/cacheValidators';
 import type { Crop } from '../types/crop';
 import type { FarmRecord } from '../types/farm';
+import type { Activity } from '../types/activity';
 
 const FARM_COLUMNS =
   'id, owner_id, farm_name, municipality, province, area_hectares, primary_crop, latitude, longitude, created_at, updated_at';
 const CROP_COLUMNS =
   'id, farm_id, crop_name, variety, planting_date, expected_harvest_date, status, notes, created_at, updated_at';
+const ACTIVITY_COLUMNS =
+  'id, farm_id, crop_id, activity_type, activity_date, notes, created_at, updated_at';
 
 export type EntitySyncResult = {
   synced: number;
@@ -29,6 +40,7 @@ export type FarmSyncResult = EntitySyncResult;
 export type OfflineSyncResult = {
   farms: EntitySyncResult;
   crops: EntitySyncResult;
+  activities: EntitySyncResult;
 };
 
 let activeSync: Promise<OfflineSyncResult> | null = null;
@@ -69,6 +81,16 @@ function getCropValues(crop: Crop) {
     expected_harvest_date: crop.expected_harvest_date,
     status: crop.status,
     notes: crop.notes,
+  };
+}
+
+function getActivityValues(activity: Activity) {
+  return {
+    farm_id: activity.farm_id,
+    crop_id: activity.crop_id,
+    activity_type: activity.activity_type,
+    activity_date: activity.activity_date,
+    notes: activity.notes,
   };
 }
 
@@ -160,6 +182,47 @@ async function applyCropOperation(
   return null;
 }
 
+async function applyActivityOperation(
+  operation: ActivityQueueOperation,
+): Promise<Activity | null> {
+  if (operation.operation === 'create') {
+    const { data, error } = await supabase
+      .from('activities')
+      .upsert(
+        { id: operation.payload.id, ...getActivityValues(operation.payload) },
+        { onConflict: 'id' },
+      )
+      .select(ACTIVITY_COLUMNS)
+      .single();
+    if (error) {
+      throw error;
+    }
+    return data as Activity;
+  }
+
+  if (operation.operation === 'update') {
+    const { data, error } = await supabase
+      .from('activities')
+      .update(getActivityValues(operation.payload))
+      .eq('id', operation.entityId)
+      .select(ACTIVITY_COLUMNS)
+      .single();
+    if (error) {
+      throw error;
+    }
+    return data as Activity;
+  }
+
+  const { error } = await supabase
+    .from('activities')
+    .delete()
+    .eq('id', operation.entityId);
+  if (error) {
+    throw error;
+  }
+  return null;
+}
+
 async function reconcileFarmCache(
   userId: string,
   operation: FarmQueueOperation,
@@ -192,13 +255,42 @@ async function reconcileCropCache(
   });
 }
 
+async function reconcileActivityCache(
+  userId: string,
+  operation: ActivityQueueOperation,
+  serverActivity: Activity | null,
+): Promise<void> {
+  await updateCachedResourceStrict(
+    userId,
+    'activities',
+    isActivityArray,
+    [],
+    activities => {
+      if (operation.operation === 'delete') {
+        return activities.filter(activity => activity.id !== operation.entityId);
+      }
+      if (!serverActivity) {
+        return activities;
+      }
+      return [
+        serverActivity,
+        ...activities.filter(activity => activity.id !== serverActivity.id),
+      ];
+    },
+  );
+}
+
 function addResult(
   results: OfflineSyncResult,
   operation: OfflineQueueOperation,
   outcome: keyof EntitySyncResult,
 ): void {
   const counters =
-    operation.entity === 'farm' ? results.farms : results.crops;
+    operation.entity === 'farm'
+      ? results.farms
+      : operation.entity === 'crop'
+        ? results.crops
+        : results.activities;
   counters[outcome] += 1;
 }
 
@@ -208,10 +300,25 @@ async function processQueue(userId: string): Promise<OfflineSyncResult> {
     (operation): operation is Extract<FarmQueueOperation, { operation: 'create' }> =>
       operation.entity === 'farm' && operation.operation === 'create',
   );
+  const cropCreates = operations.filter(
+    (operation): operation is Extract<CropQueueOperation, { operation: 'create' }> =>
+      operation.entity === 'crop' && operation.operation === 'create',
+  );
+  const activityCreates = operations.filter(
+    (operation): operation is Extract<ActivityQueueOperation, { operation: 'create' }> =>
+      operation.entity === 'activity' && operation.operation === 'create',
+  );
+  const prioritizedOperationIds = new Set(
+    [...farmCreates, ...cropCreates, ...activityCreates].map(
+      operation => operation.operationId,
+    ),
+  );
   const orderedOperations = [
     ...farmCreates,
+    ...cropCreates,
+    ...activityCreates,
     ...operations.filter(
-      operation => operation.entity !== 'farm' || operation.operation !== 'create',
+      operation => !prioritizedOperationIds.has(operation.operationId),
     ),
   ];
 
@@ -228,6 +335,36 @@ async function processQueue(userId: string): Promise<OfflineSyncResult> {
           queued.entityId === operation.payload.farm_id,
       );
       if (farmCreatePending) {
+        await setOfflineOperationState(
+          userId,
+          operation.operationId,
+          'pending',
+          null,
+        );
+        continue;
+      }
+    }
+
+    if (
+      operation.entity === 'activity' &&
+      (operation.operation === 'create' || operation.operation === 'update')
+    ) {
+      const currentQueue = await getOfflineQueue(userId);
+      const farmCreatePending = currentQueue.some(
+        queued =>
+          queued.entity === 'farm' &&
+          queued.operation === 'create' &&
+          queued.entityId === operation.payload.farm_id,
+      );
+      const cropCreatePending =
+        operation.payload.crop_id !== null &&
+        currentQueue.some(
+          queued =>
+            queued.entity === 'crop' &&
+            queued.operation === 'create' &&
+            queued.entityId === operation.payload.crop_id,
+        );
+      if (farmCreatePending || cropCreatePending) {
         await setOfflineOperationState(
           userId,
           operation.operationId,
@@ -257,9 +394,12 @@ async function processQueue(userId: string): Promise<OfflineSyncResult> {
       if (operation.entity === 'farm') {
         const serverFarm = await applyFarmOperation(operation);
         await reconcileFarmCache(userId, operation, serverFarm);
-      } else {
+      } else if (operation.entity === 'crop') {
         const serverCrop = await applyCropOperation(operation);
         await reconcileCropCache(userId, operation, serverCrop);
+      } else {
+        const serverActivity = await applyActivityOperation(operation);
+        await reconcileActivityCache(userId, operation, serverActivity);
       }
       await removeOfflineOperation(userId, operation.operationId);
     } catch (error) {
@@ -287,6 +427,7 @@ async function processQueue(userId: string): Promise<OfflineSyncResult> {
   const results: OfflineSyncResult = {
     farms: { synced: 0, pending: 0, failed: 0 },
     crops: { synced: 0, pending: 0, failed: 0 },
+    activities: { synced: 0, pending: 0, failed: 0 },
   };
   for (const operation of operations) {
     if (!remaining.some(item => item.operationId === operation.operationId)) {
@@ -335,4 +476,9 @@ export async function syncPendingFarmOperations(): Promise<FarmSyncResult> {
 export async function syncPendingCropOperations(): Promise<EntitySyncResult> {
   const result = await syncPendingOperations();
   return result.crops;
+}
+
+export async function syncPendingActivityOperations(): Promise<EntitySyncResult> {
+  const result = await syncPendingOperations();
+  return result.activities;
 }

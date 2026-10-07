@@ -121,7 +121,7 @@ export function isCropRecordData(value: unknown): value is Crop {
   );
 }
 
-function isActivity(value: unknown): value is Activity {
+export function isActivityRecordData(value: unknown): value is Activity {
   return (
     isRecord(value) &&
     isString(value.id) &&
@@ -131,7 +131,11 @@ function isActivity(value: unknown): value is Activity {
     isString(value.activity_date) &&
     isNullableString(value.notes) &&
     isString(value.created_at) &&
-    isString(value.updated_at)
+    isString(value.updated_at) &&
+    (!('syncStatus' in value) ||
+      value.syncStatus === 'pending' ||
+      value.syncStatus === 'syncing' ||
+      value.syncStatus === 'failed')
   );
 }
 
@@ -165,7 +169,7 @@ export const isCropArray = (value: unknown): value is Crop[] =>
   isArrayOf(value, isCropRecordData);
 
 export const isActivityArray = (value: unknown): value is Activity[] =>
-  isArrayOf(value, isActivity);
+  isArrayOf(value, isActivityRecordData);
 
 export const isCropProblemArray = (value: unknown): value is CropProblem[] =>
   isArrayOf(value, isCropProblem);
