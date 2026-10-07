@@ -1,10 +1,17 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import { ChevronRight, CloudSun, CircleUserRound, TriangleAlert } from 'lucide-react-native';
+import {
+  Bug,
+  ChevronRight,
+  CloudSun,
+  CircleUserRound,
+} from 'lucide-react-native';
 import ScreenLayout from '../components/ScreenLayout';
+import FeatureIcon from '../components/FeatureIcon';
 import { colors, radii, spacing, typography } from '../constants/theme';
 import type { MoreNavigatorParamList } from '../navigation/types';
+import type { LucideIcon } from 'lucide-react-native';
 
 type MoreNavigation = BottomTabNavigationProp<
   MoreNavigatorParamList,
@@ -15,7 +22,7 @@ const destinations: Array<{
   route: keyof Omit<MoreNavigatorParamList, 'MoreHome'>;
   title: string;
   description: string;
-  icon: typeof CloudSun;
+  icon: LucideIcon;
 }> = [
   {
     route: 'Weather',
@@ -27,7 +34,7 @@ const destinations: Array<{
     route: 'Problems',
     title: 'Crop Problems',
     description: 'Track pests, diseases, deficiencies, and field issues.',
-    icon: TriangleAlert,
+    icon: Bug,
   },
   {
     route: 'Profile',
@@ -63,13 +70,7 @@ function MoreScreen() {
               styles.row,
               pressed && styles.pressed,
             ]}>
-            <View style={styles.iconContainer}>
-              <destination.icon
-                color={colors.primary}
-                size={22}
-                strokeWidth={1.9}
-              />
-            </View>
+            <FeatureIcon icon={destination.icon} size={50} iconSize={23} />
             <View style={styles.text}>
               <Text style={styles.title}>{destination.title}</Text>
               <Text style={styles.description}>
@@ -109,19 +110,19 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   row: {
-    minHeight: 100,
+    minHeight: 88,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
-    borderRadius: radii.xl,
-    backgroundColor: colors.surfaceGlass,
+    borderColor: colors.border,
+    borderRadius: radii.lg,
+    backgroundColor: colors.surface,
     shadowColor: colors.forest,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.035,
+    shadowRadius: 9,
     elevation: 1,
   },
   pressed: {
@@ -132,16 +133,6 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     paddingHorizontal: spacing.md,
-  },
-  iconContainer: {
-    width: 50,
-    height: 50,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(88, 116, 91, 0.18)',
-    borderRadius: radii.lg,
-    backgroundColor: 'rgba(220, 233, 216, 0.7)',
   },
   title: {
     color: colors.text,

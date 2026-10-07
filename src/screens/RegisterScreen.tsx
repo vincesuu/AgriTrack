@@ -16,10 +16,15 @@ import { register } from '../services/authService';
 
 type RegisterScreenProps = {
   onOpenLogin: () => void;
+  onBackToEntry: () => void;
   onAuthenticated: () => void;
 };
 
-function RegisterScreen({ onOpenLogin, onAuthenticated }: RegisterScreenProps) {
+function RegisterScreen({
+  onOpenLogin,
+  onBackToEntry,
+  onAuthenticated,
+}: RegisterScreenProps) {
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [municipality, setMunicipality] = useState<BoholLocation | null>(null);
@@ -87,41 +92,41 @@ function RegisterScreen({ onOpenLogin, onAuthenticated }: RegisterScreenProps) {
       subtitle="Set up your AgriTrack account for your farm in Bohol."
       prompt="Already have an account?"
       actionLabel="Sign in"
-      onAction={onOpenLogin}>
+      onAction={onOpenLogin}
+      onBackToEntry={onBackToEntry}>
       <View style={authStyles.form}>
         <View style={authStyles.fieldGroup}>
           <View style={styles.sectionHeading}>
             <Sprout color={colors.sageDark} size={17} strokeWidth={2} />
             <Text style={authStyles.groupTitle}>Farmer details</Text>
           </View>
-        <Text style={authStyles.label}>Full name *</Text>
-        <TextInput
-          accessibilityLabel="Full name, required"
-          autoCapitalize="words"
-          autoComplete="name"
-          editable={!isSubmitting}
-          onChangeText={setFullName}
-          placeholder="Your name"
-          placeholderTextColor={colors.textMuted}
-          style={authStyles.input}
-          textContentType="name"
-          value={fullName}
-        />
+          <Text style={authStyles.label}>Full name *</Text>
+          <TextInput
+            accessibilityLabel="Full name, required"
+            autoCapitalize="words"
+            autoComplete="name"
+            editable={!isSubmitting}
+            onChangeText={setFullName}
+            placeholder="Your name"
+            placeholderTextColor={colors.textMuted}
+            style={authStyles.input}
+            textContentType="name"
+            value={fullName}
+          />
 
-        <Text style={authStyles.label}>Phone number</Text>
-        <TextInput
-          accessibilityLabel="Phone number"
-          autoComplete="tel"
-          editable={!isSubmitting}
-          keyboardType="phone-pad"
-          onChangeText={setPhone}
-          placeholder="Optional"
-          placeholderTextColor={colors.textMuted}
-          style={authStyles.input}
-          textContentType="telephoneNumber"
-          value={phone}
-        />
-
+          <Text style={authStyles.label}>Phone number</Text>
+          <TextInput
+            accessibilityLabel="Phone number"
+            autoComplete="tel"
+            editable={!isSubmitting}
+            keyboardType="phone-pad"
+            onChangeText={setPhone}
+            placeholder="Optional"
+            placeholderTextColor={colors.textMuted}
+            style={authStyles.input}
+            textContentType="telephoneNumber"
+            value={phone}
+          />
         </View>
 
         <View style={authStyles.fieldGroup}>
@@ -144,81 +149,81 @@ function RegisterScreen({ onOpenLogin, onAuthenticated }: RegisterScreenProps) {
             <ShieldCheck color={colors.sageDark} size={17} strokeWidth={2} />
             <Text style={authStyles.groupTitle}>Account security</Text>
           </View>
-        <Text style={authStyles.label}>Email address *</Text>
-        <TextInput
-          accessibilityLabel="Email address, required"
-          autoCapitalize="none"
-          autoComplete="email"
-          autoCorrect={false}
-          editable={!isSubmitting}
-          keyboardType="email-address"
-          onChangeText={setEmail}
-          placeholder="name@example.com"
-          placeholderTextColor={colors.textMuted}
-          style={authStyles.input}
-          textContentType="emailAddress"
-          value={email}
-        />
+          <Text style={authStyles.label}>Email address *</Text>
+          <TextInput
+            accessibilityLabel="Email address, required"
+            autoCapitalize="none"
+            autoComplete="email"
+            autoCorrect={false}
+            editable={!isSubmitting}
+            keyboardType="email-address"
+            onChangeText={setEmail}
+            placeholder="name@example.com"
+            placeholderTextColor={colors.textMuted}
+            style={authStyles.input}
+            textContentType="emailAddress"
+            value={email}
+          />
 
-        <Text style={authStyles.label}>Password *</Text>
-        <TextInput
-          accessibilityLabel="Password, required"
-          autoCapitalize="none"
-          autoComplete="new-password"
-          editable={!isSubmitting}
-          onChangeText={setPassword}
-          placeholder="At least 6 characters"
-          placeholderTextColor={colors.textMuted}
-          secureTextEntry
-          style={authStyles.input}
-          textContentType="newPassword"
-          value={password}
-        />
+          <Text style={authStyles.label}>Password *</Text>
+          <TextInput
+            accessibilityLabel="Password, required"
+            autoCapitalize="none"
+            autoComplete="new-password"
+            editable={!isSubmitting}
+            onChangeText={setPassword}
+            placeholder="At least 6 characters"
+            placeholderTextColor={colors.textMuted}
+            secureTextEntry
+            style={authStyles.input}
+            textContentType="newPassword"
+            value={password}
+          />
 
-        <Text style={authStyles.label}>Confirm password *</Text>
-        <TextInput
-          accessibilityLabel="Confirm password, required"
-          autoCapitalize="none"
-          autoComplete="new-password"
-          editable={!isSubmitting}
-          onChangeText={setConfirmPassword}
-          onSubmitEditing={handleRegister}
-          placeholder="Re-enter your password"
-          placeholderTextColor={colors.textMuted}
-          returnKeyType="go"
-          secureTextEntry
-          style={authStyles.input}
-          textContentType="newPassword"
-          value={confirmPassword}
-        />
+          <Text style={authStyles.label}>Confirm password *</Text>
+          <TextInput
+            accessibilityLabel="Confirm password, required"
+            autoCapitalize="none"
+            autoComplete="new-password"
+            editable={!isSubmitting}
+            onChangeText={setConfirmPassword}
+            onSubmitEditing={handleRegister}
+            placeholder="Re-enter your password"
+            placeholderTextColor={colors.textMuted}
+            returnKeyType="go"
+            secureTextEntry
+            style={authStyles.input}
+            textContentType="newPassword"
+            value={confirmPassword}
+          />
 
-        {errorMessage ? (
-          <Text accessibilityRole="alert" style={authStyles.error}>
-            {errorMessage}
-          </Text>
-        ) : null}
-        {confirmationMessage ? (
-          <Text accessibilityRole="alert" style={authStyles.confirmation}>
-            {confirmationMessage}
-          </Text>
-        ) : null}
+          {errorMessage ? (
+            <Text accessibilityRole="alert" style={authStyles.error}>
+              {errorMessage}
+            </Text>
+          ) : null}
+          {confirmationMessage ? (
+            <Text accessibilityRole="alert" style={authStyles.confirmation}>
+              {confirmationMessage}
+            </Text>
+          ) : null}
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: isSubmitting }}
-          disabled={isSubmitting}
-          onPress={handleRegister}
-          style={({ pressed }) => [
-            authStyles.submitButton,
-            pressed && !isSubmitting && authStyles.submitPressed,
-            isSubmitting && authStyles.submitDisabled,
-          ]}>
-          {isSubmitting ? (
-            <ActivityIndicator color={colors.surface} />
-          ) : (
-            <Text style={authStyles.submitText}>Create account</Text>
-          )}
-        </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: isSubmitting }}
+            disabled={isSubmitting}
+            onPress={handleRegister}
+            style={({ pressed }) => [
+              authStyles.submitButton,
+              pressed && !isSubmitting && authStyles.submitPressed,
+              isSubmitting && authStyles.submitDisabled,
+            ]}>
+            {isSubmitting ? (
+              <ActivityIndicator color={colors.surface} />
+            ) : (
+              <Text style={authStyles.submitText}>Create account</Text>
+            )}
+          </Pressable>
         </View>
       </View>
     </AuthScreenLayout>

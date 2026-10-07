@@ -1,17 +1,15 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { ClipboardList } from 'lucide-react-native';
+import type { LucideIcon } from 'lucide-react-native';
 import { colors, spacing, typography } from '../constants/theme';
+import FeatureIcon from './FeatureIcon';
 
 type ActivityRecordProps = {
   title: string;
   date: string;
   detail: string;
   tone?: 'green' | 'earth' | 'amber';
-};
-
-const markerColors = {
-  green: colors.primary,
-  earth: colors.earth,
-  amber: colors.warning,
+  icon?: LucideIcon;
 };
 
 function ActivityRecord({
@@ -19,10 +17,17 @@ function ActivityRecord({
   date,
   detail,
   tone = 'green',
+  icon: Icon = ClipboardList,
 }: ActivityRecordProps) {
   return (
     <View style={styles.container}>
-      <View style={[styles.marker, { backgroundColor: markerColors[tone] }]} />
+      <FeatureIcon
+        icon={Icon}
+        size={40}
+        iconSize={18}
+        tone={tone}
+        style={styles.iconContainer}
+      />
       <View style={styles.content}>
         <View style={styles.heading}>
           <Text style={styles.title}>{title}</Text>
@@ -37,15 +42,12 @@ function ActivityRecord({
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     paddingVertical: spacing.xs,
   },
-  marker: {
-    width: 4,
-    minHeight: 38,
+  iconContainer: {
     marginTop: 2,
     marginRight: spacing.md,
-    borderRadius: 3,
   },
   content: {
     flex: 1,
@@ -72,8 +74,8 @@ const styles = StyleSheet.create({
   detail: {
     marginTop: spacing.xs,
     color: colors.textMuted,
-    fontSize: typography.small,
-    lineHeight: 20,
+    fontSize: typography.caption,
+    lineHeight: 18,
   },
 });
 

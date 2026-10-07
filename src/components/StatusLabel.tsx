@@ -141,7 +141,7 @@ const styles = StyleSheet.create({
   cropContainer: {
     marginTop: 0,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
+    paddingVertical: spacing.xs,
   },
 });
 

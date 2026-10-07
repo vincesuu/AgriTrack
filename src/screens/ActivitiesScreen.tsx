@@ -32,6 +32,7 @@ import IconActionButton from '../components/IconActionButton';
 import RecordList, { RecordListRow } from '../components/RecordList';
 import ScreenLayout from '../components/ScreenLayout';
 import SectionHeading from '../components/SectionHeading';
+import FeatureIcon from '../components/FeatureIcon';
 import { colors, radii, spacing, typography } from '../constants/theme';
 import { getCrops } from '../services/cropService';
 import { getFarms } from '../services/farmService';
@@ -145,7 +146,7 @@ const activityIcons: Record<ActivityType, LucideIcon> = {
   'Land Preparation': Shovel,
   Planting: Sprout,
   Watering: Droplets,
-  Fertilizing: Leaf,
+  Fertilizing: Sprout,
   Weeding: Leaf,
   'Pest Control': Bug,
   Harvesting: Wheat,
@@ -438,13 +439,7 @@ function ActivityScreen() {
       {isFormOpen ? (
         <View style={styles.form}>
           <View style={styles.formHeader}>
-            <View style={styles.formIcon}>
-              <ClipboardList
-                color={colors.primary}
-                size={20}
-                strokeWidth={2}
-              />
-            </View>
+            <FeatureIcon icon={ClipboardList} />
             <View style={styles.formHeadingText}>
               <Text style={styles.formTitle}>
                 {editingActivityId ? 'Edit activity' : 'Log farm activity'}
@@ -499,6 +494,7 @@ function ActivityScreen() {
             <View style={styles.typeOptions}>
               {ACTIVITY_TYPES.map(activityType => {
                 const selected = formValues.activityType === activityType;
+                const ActivityIcon = activityIcons[activityType];
 
                 return (
                   <Pressable
@@ -517,6 +513,11 @@ function ActivityScreen() {
                       pressed && styles.typePressed,
                       isMutationInProgress && styles.disabled,
                     ]}>
+                    <ActivityIcon
+                      color={selected ? colors.primary : colors.sageDark}
+                      size={16}
+                      strokeWidth={1.9}
+                    />
                     <Text
                       style={[
                         styles.typeText,
@@ -635,7 +636,7 @@ function ActivityScreen() {
           />
         </View>
       ) : (
-        <RecordList variant="glass">
+        <RecordList variant="cards">
           {activities.map((activity, index) => {
             const cropName = activity.crop_id
               ? cropNames.get(activity.crop_id)
@@ -646,6 +647,7 @@ function ActivityScreen() {
               <RecordListRow
                 key={activity.id}
                 isLast={index === activities.length - 1}
+                variant="card"
               >
                 <View style={styles.logEntry}>
                   <View style={styles.timelineRail}>
@@ -769,10 +771,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
     borderRadius: radii.lg,
-    backgroundColor: colors.forest,
-    shadowColor: colors.forest,
+    backgroundColor: colors.primary,
+    shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
+    shadowOpacity: 0.08,
     shadowRadius: 9,
     elevation: 2,
   },
@@ -804,28 +806,20 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xl,
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.xl,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
     shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 7 },
-    shadowOpacity: 0.07,
-    shadowRadius: 16,
-    elevation: 2,
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 1,
   },
   formHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     marginBottom: spacing.lg,
-  },
-  formIcon: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.lg,
-    backgroundColor: colors.sage,
   },
   formHeadingText: {
     flex: 1,
@@ -899,12 +893,15 @@ const styles = StyleSheet.create({
   },
   typeOption: {
     minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
-    borderRadius: radii.lg,
-    backgroundColor: 'rgba(255, 255, 255, 0.84)',
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    backgroundColor: colors.surface,
   },
   typeSelected: {
     borderColor: 'rgba(40, 84, 60, 0.35)',
@@ -926,9 +923,9 @@ const styles = StyleSheet.create({
   dateGroup: {
     padding: spacing.md,
     borderWidth: 1,
-    borderColor: 'rgba(88, 116, 91, 0.12)',
+    borderColor: colors.border,
     borderRadius: radii.lg,
-    backgroundColor: 'rgba(220, 233, 216, 0.38)',
+    backgroundColor: '#F7F9F5',
   },
   dateHeading: {
     flexDirection: 'row',
@@ -936,13 +933,13 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   input: {
-    minHeight: 50,
-    marginBottom: spacing.lg,
+    minHeight: 52,
+    marginBottom: spacing.md,
     paddingHorizontal: spacing.md,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
-    borderRadius: radii.lg,
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    backgroundColor: '#F8F9F6',
     color: colors.text,
     fontSize: typography.small,
   },
@@ -979,7 +976,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(140, 81, 71, 0.16)',
     borderRadius: radii.lg,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   saveButton: {
     minHeight: 52,
@@ -987,8 +984,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: spacing.lg,
     borderRadius: radii.lg,
-    backgroundColor: colors.forest,
-    shadowColor: colors.forest,
+    backgroundColor: colors.primary,
+    shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
     shadowRadius: 8,
@@ -1006,9 +1003,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: spacing.section,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.xl,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   loadingText: {
     marginTop: spacing.sm,
@@ -1021,9 +1018,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
     marginTop: spacing.sm,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.lg,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   emptyState: {
     paddingTop: spacing.xs,
@@ -1044,16 +1041,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(88, 116, 91, 0.16)',
+    borderColor: colors.border,
     borderRadius: radii.pill,
-    backgroundColor: colors.sage,
+    backgroundColor: colors.primarySoft,
   },
   timelineLine: {
     position: 'absolute',
     top: 38,
     bottom: -spacing.lg,
     width: 1,
-    backgroundColor: 'rgba(88, 116, 91, 0.24)',
+    backgroundColor: colors.border,
   },
   activityContent: {
     flex: 1,
@@ -1111,7 +1108,7 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     borderLeftWidth: 2,
     borderLeftColor: colors.sageDark,
-    backgroundColor: 'rgba(242, 244, 238, 0.8)',
+    backgroundColor: '#F8F9F6',
     color: colors.textMuted,
     fontSize: typography.small,
     lineHeight: 20,

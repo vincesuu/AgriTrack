@@ -1,7 +1,7 @@
 import type { PropsWithChildren } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, radii, spacing, typography } from '../constants/theme';
+import { colors, spacing, typography } from '../constants/theme';
 
 type ScreenLayoutProps = PropsWithChildren<{
   title: string;
@@ -29,22 +29,6 @@ function ScreenLayout({
   children,
 }: ScreenLayoutProps) {
   const isHome = variant === 'home';
-  const isFarmHero = variant === 'farms';
-  const isCropHero = variant === 'crops';
-  const isActivityHero = variant === 'activities';
-  const isMoreHero = variant === 'more';
-  const isWeatherHero = variant === 'weather';
-  const isProblemsHero = variant === 'problems';
-  const isProfileHero = variant === 'profile';
-  const isDarkHero =
-    isHome ||
-    isFarmHero ||
-    isCropHero ||
-    isActivityHero ||
-    isMoreHero ||
-    isWeatherHero ||
-    isProblemsHero ||
-    isProfileHero;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
@@ -52,22 +36,32 @@ function ScreenLayout({
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps={keyboardShouldPersistTaps}
         showsVerticalScrollIndicator={false}>
-        <View style={[styles.header, isDarkHero && styles.homeHeader]}>
-          {isDarkHero ? (
-            <>
-              <View pointerEvents="none" style={styles.heroOrb} />
-              <View pointerEvents="none" style={styles.heroGlow} />
-            </>
-          ) : null}
+        <View
+          style={[
+            styles.header,
+            isHome && styles.homeHeader,
+          ]}>
           {greeting ? (
-            <Text style={[styles.greeting, isDarkHero && styles.homeGreeting]}>
+            <Text
+              style={[
+                styles.greeting,
+                isHome && styles.homeGreeting,
+              ]}>
               {greeting}
             </Text>
           ) : null}
-          <Text style={[styles.title, isDarkHero && styles.homeTitle]}>
+          <Text
+            style={[
+              styles.title,
+              isHome && styles.homeTitle,
+            ]}>
             {title}
           </Text>
-          <Text style={[styles.subtitle, isDarkHero && styles.homeSubtitle]}>
+          <Text
+            style={[
+              styles.subtitle,
+              isHome && styles.homeSubtitle,
+            ]}>
             {subtitle}
           </Text>
         </View>
@@ -92,39 +86,9 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xxl,
   },
   homeHeader: {
-    position: 'relative',
-    overflow: 'hidden',
-    marginBottom: spacing.xxl,
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.xl,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-    borderRadius: radii.xl,
-    backgroundColor: colors.forest,
-    shadowColor: colors.forest,
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.14,
-    shadowRadius: 18,
-    elevation: 4,
-  },
-  heroOrb: {
-    position: 'absolute',
-    top: -66,
-    right: -42,
-    width: 190,
-    height: 190,
-    borderWidth: 1,
-    borderColor: 'rgba(220, 233, 216, 0.16)',
-    borderRadius: 95,
-  },
-  heroGlow: {
-    position: 'absolute',
-    right: 22,
-    bottom: -75,
-    width: 170,
-    height: 170,
-    borderRadius: 85,
-    backgroundColor: 'rgba(91, 131, 91, 0.24)',
+    marginBottom: spacing.xl,
+    paddingHorizontal: spacing.xs,
+    paddingTop: spacing.sm,
   },
   greeting: {
     marginBottom: spacing.xs,
@@ -134,9 +98,9 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   homeGreeting: {
-    color: colors.sageBright,
+    color: colors.sageDark,
     fontSize: typography.caption,
-    letterSpacing: 1.2,
+    letterSpacing: 0.8,
   },
   title: {
     color: colors.text,
@@ -146,10 +110,11 @@ const styles = StyleSheet.create({
   },
   homeTitle: {
     maxWidth: 300,
-    color: colors.surface,
-    fontSize: typography.display,
-    lineHeight: 42,
-    letterSpacing: -1,
+    color: colors.text,
+    fontSize: 30,
+    fontWeight: '800',
+    lineHeight: 36,
+    letterSpacing: -0.8,
   },
   subtitle: {
     marginTop: spacing.xs,
@@ -160,7 +125,7 @@ const styles = StyleSheet.create({
   homeSubtitle: {
     maxWidth: 310,
     marginTop: spacing.sm,
-    color: 'rgba(255, 255, 255, 0.78)',
+    color: colors.textMuted,
   },
 });
 

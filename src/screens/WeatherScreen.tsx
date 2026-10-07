@@ -27,6 +27,7 @@ import FarmSelector from '../components/FarmSelector';
 import RecordList, { RecordListRow } from '../components/RecordList';
 import ScreenLayout from '../components/ScreenLayout';
 import SectionHeading from '../components/SectionHeading';
+import FeatureIcon from '../components/FeatureIcon';
 import {
   getBoholCoordinates,
   type Coordinates,
@@ -273,13 +274,7 @@ function WeatherScreen() {
           {selectedFarm ? (
             <>
               <View style={styles.locationContext}>
-                <View style={styles.locationContextIcon}>
-                  <MapPin
-                    color={colors.primary}
-                    size={17}
-                    strokeWidth={2}
-                  />
-                </View>
+                <FeatureIcon icon={MapPin} size={38} iconSize={17} />
                 <View style={styles.locationContextText}>
                   <Text style={styles.locationContextTitle}>
                     {selectedFarm.municipality}, Bohol
@@ -329,7 +324,6 @@ function WeatherScreen() {
               ) : weather ? (
                 <>
                   <View style={styles.currentCard}>
-                    <View pointerEvents="none" style={styles.cardOrb} />
                     <View style={styles.currentTop}>
                       <View style={styles.locationBlock}>
                         <Text style={styles.heroEyebrow}>CURRENT CONDITIONS</Text>
@@ -380,13 +374,11 @@ function WeatherScreen() {
                           getWeatherConditionLabel(weather.current.weatherCode),
                         );
                         return (
-                          <View style={styles.conditionIcon}>
-                            <ConditionIcon
-                              color={colors.sageBright}
-                              size={56}
-                              strokeWidth={1.5}
-                            />
-                          </View>
+                          <FeatureIcon
+                            icon={ConditionIcon}
+                            size={76}
+                            iconSize={54}
+                          />
                         );
                       })()}
                     </View>
@@ -424,20 +416,18 @@ function WeatherScreen() {
                           key={day.date}
                           isLast={index === weather.daily.length - 1}>
                           <View style={styles.forecastRow}>
-                            <View style={styles.forecastIcon}>
-                              {(() => {
-                                const ForecastIcon = getWeatherIcon(
-                                  getWeatherConditionLabel(day.weatherCode),
-                                );
-                                return (
-                                  <ForecastIcon
-                                    color={colors.primary}
-                                    size={20}
-                                    strokeWidth={1.8}
-                                  />
-                                );
-                              })()}
-                            </View>
+                            {(() => {
+                              const ForecastIcon = getWeatherIcon(
+                                getWeatherConditionLabel(day.weatherCode),
+                              );
+                              return (
+                                <FeatureIcon
+                                  icon={ForecastIcon}
+                                  size={40}
+                                  iconSize={20}
+                                />
+                              );
+                            })()}
                             <View style={styles.forecastMain}>
                               <Text style={styles.forecastDate}>
                                 {formatDate(day.date)}
@@ -492,7 +482,7 @@ function WeatherValue({
 }) {
   return (
     <View style={styles.weatherValue}>
-      <Icon color={colors.sageDark} size={16} strokeWidth={1.8} />
+      <FeatureIcon icon={Icon} size={30} iconSize={15} />
       <Text style={styles.valueLabel}>{label}</Text>
       <Text style={styles.value}>{value}</Text>
     </View>
@@ -505,7 +495,7 @@ const styles = StyleSheet.create({
   },
   farmName: {
     marginTop: spacing.xs,
-    color: colors.surface,
+    color: colors.text,
     fontSize: typography.subtitle,
     fontWeight: '700',
     lineHeight: 24,
@@ -517,17 +507,9 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     padding: spacing.md,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.lg,
-    backgroundColor: colors.surfaceGlass,
-  },
-  locationContextIcon: {
-    width: 38,
-    height: 38,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.md,
-    backgroundColor: colors.primarySoft,
+    backgroundColor: colors.surface,
   },
   locationContextText: {
     flex: 1,
@@ -545,35 +527,23 @@ const styles = StyleSheet.create({
     lineHeight: 17,
   },
   heroEyebrow: {
-    color: colors.sageBright,
+    color: colors.sageDark,
     fontSize: typography.caption,
     fontWeight: '700',
     letterSpacing: 1,
   },
   currentCard: {
-    position: 'relative',
-    overflow: 'hidden',
     marginTop: spacing.lg,
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
+    borderColor: colors.border,
     borderRadius: radii.xl,
-    backgroundColor: colors.forest,
+    backgroundColor: colors.surface,
     shadowColor: colors.forest,
-    shadowOffset: { width: 0, height: 9 },
-    shadowOpacity: 0.15,
-    shadowRadius: 17,
-    elevation: 4,
-  },
-  cardOrb: {
-    position: 'absolute',
-    top: -48,
-    right: -42,
-    width: 170,
-    height: 170,
-    borderWidth: 1,
-    borderColor: 'rgba(220, 233, 216, 0.14)',
-    borderRadius: 85,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 1,
   },
   currentTop: {
     flexDirection: 'row',
@@ -591,12 +561,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
-    borderRadius: radii.md,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderColor: colors.primary,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primary,
   },
   refreshPressed: {
-    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    backgroundColor: colors.primaryDark,
   },
   currentHeadline: {
     flexDirection: 'row',
@@ -609,18 +579,8 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
-  conditionIcon: {
-    width: 76,
-    height: 76,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(220, 233, 216, 0.16)',
-    borderRadius: radii.xl,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-  },
   currentTemperature: {
-    color: colors.surface,
+    color: colors.text,
     fontSize: 64,
     lineHeight: 72,
     fontWeight: '700',
@@ -628,13 +588,13 @@ const styles = StyleSheet.create({
   },
   condition: {
     marginTop: spacing.xs,
-    color: colors.surface,
+    color: colors.text,
     fontSize: typography.body,
     fontWeight: '700',
   },
   feelsLike: {
     marginTop: spacing.xs,
-    color: 'rgba(255, 255, 255, 0.72)',
+    color: colors.textMuted,
     fontSize: typography.small,
   },
   currentDetails: {
@@ -644,7 +604,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.lg,
     paddingTop: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(255, 255, 255, 0.2)',
+    borderTopColor: colors.border,
   },
   weatherValue: {
     flex: 1,
@@ -652,11 +612,11 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   valueLabel: {
-    color: 'rgba(255, 255, 255, 0.68)',
+    color: colors.textMuted,
     fontSize: typography.caption,
   },
   value: {
-    color: colors.surface,
+    color: colors.text,
     fontSize: typography.small,
     fontWeight: '700',
   },
@@ -673,14 +633,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
     minHeight: 52,
-  },
-  forecastIcon: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.md,
-    backgroundColor: 'rgba(220, 233, 216, 0.72)',
   },
   forecastMain: {
     flex: 1,
@@ -729,9 +681,9 @@ const styles = StyleSheet.create({
     marginTop: spacing.lg,
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.xl,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   mutedText: {
     flexShrink: 1,
@@ -745,7 +697,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(140, 81, 71, 0.16)',
     borderRadius: radii.xl,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   errorHeading: {
     flexDirection: 'row',
@@ -773,7 +725,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     paddingHorizontal: spacing.md,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.lg,
     backgroundColor: colors.primarySoft,
   },

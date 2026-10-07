@@ -1,4 +1,10 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { Pencil, Trash2 } from 'lucide-react-native';
 import { colors, radii, spacing, typography } from '../constants/theme';
 
@@ -43,11 +49,17 @@ function IconActionButton({
           size="small"
         />
       ) : (
-        <Icon
-          color={isDestructive ? colors.danger : colors.primary}
-          size={16}
-          strokeWidth={2}
-        />
+        <View
+          style={[
+            styles.iconContainer,
+            isDestructive && styles.destructiveIconContainer,
+          ]}>
+          <Icon
+            color={isDestructive ? colors.danger : colors.primary}
+            size={14}
+            strokeWidth={2}
+          />
+        </View>
       )}
       <Text style={[styles.label, isDestructive && styles.destructiveLabel]}>
         {action === 'edit' ? 'Edit' : 'Delete'}
@@ -72,6 +84,17 @@ const styles = StyleSheet.create({
   },
   destructive: {
     borderColor: colors.border,
+  },
+  iconContainer: {
+    width: 22,
+    height: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.sm,
+    backgroundColor: colors.primarySoft,
+  },
+  destructiveIconContainer: {
+    backgroundColor: colors.earthSoft,
   },
   farmButton: {
     minWidth: 88,

@@ -7,39 +7,76 @@ import HomeScreen from '../screens/HomeScreen';
 import MoreNavigator from './MoreNavigator';
 import {
   ClipboardList,
+  LayoutGrid,
   House,
-  Layers3,
   Sprout,
-  Ellipsis,
+  Tractor,
 } from 'lucide-react-native';
 import { colors, spacing } from '../constants/theme';
 import type { RootTabParamList } from './types';
+import FeatureIcon from '../components/FeatureIcon';
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
 
 type TabIconProps = {
   color: string;
   size: number;
+  focused: boolean;
 };
 
-function HomeTabIcon({ color, size }: TabIconProps) {
-  return <House color={color} size={size + 3} strokeWidth={2.2} />;
+function HomeTabIcon({ focused }: TabIconProps) {
+  return (
+    <FeatureIcon
+      icon={House}
+      size={44}
+      iconSize={22}
+      tone={focused ? 'inverse' : 'green'}
+    />
+  );
 }
 
-function FarmsTabIcon({ color, size }: TabIconProps) {
-  return <Layers3 color={color} size={size + 3} strokeWidth={2.2} />;
+function FarmsTabIcon({ focused }: TabIconProps) {
+  return (
+    <FeatureIcon
+      icon={Tractor}
+      size={44}
+      iconSize={22}
+      tone={focused ? 'inverse' : 'green'}
+    />
+  );
 }
 
-function CropsTabIcon({ color, size }: TabIconProps) {
-  return <Sprout color={color} size={size + 3} strokeWidth={2.2} />;
+function CropsTabIcon({ focused }: TabIconProps) {
+  return (
+    <FeatureIcon
+      icon={Sprout}
+      size={44}
+      iconSize={22}
+      tone={focused ? 'inverse' : 'green'}
+    />
+  );
 }
 
-function ActivitiesTabIcon({ color, size }: TabIconProps) {
-  return <ClipboardList color={color} size={size + 3} strokeWidth={2.2} />;
+function ActivitiesTabIcon({ focused }: TabIconProps) {
+  return (
+    <FeatureIcon
+      icon={ClipboardList}
+      size={44}
+      iconSize={22}
+      tone={focused ? 'inverse' : 'green'}
+    />
+  );
 }
 
-function MoreTabIcon({ color, size }: TabIconProps) {
-  return <Ellipsis color={color} size={size + 3} strokeWidth={2.2} />;
+function MoreTabIcon({ focused }: TabIconProps) {
+  return (
+    <FeatureIcon
+      icon={LayoutGrid}
+      size={44}
+      iconSize={21}
+      tone={focused ? 'inverse' : 'green'}
+    />
+  );
 }
 
 function MainTabNavigator() {
@@ -48,35 +85,41 @@ function MainTabNavigator() {
       <Tab.Navigator
         screenOptions={{
           headerShown: false,
-          tabBarShowLabel: false,
+          tabBarShowLabel: true,
           tabBarActiveTintColor: colors.primary,
           tabBarInactiveTintColor: colors.textMuted,
           tabBarStyle: {
-            minHeight: 64,
+            minHeight: 68,
             marginHorizontal: spacing.md,
             marginBottom: spacing.sm,
-            paddingHorizontal: spacing.xs,
-            paddingTop: 3,
-            paddingBottom: 3,
+            paddingHorizontal: spacing.sm,
+            paddingTop: spacing.xs,
+            paddingBottom: spacing.xs,
             borderWidth: 1,
             borderTopWidth: 1,
-            borderColor: colors.glassBorder,
-            borderRadius: 22,
-            backgroundColor: 'rgba(255, 255, 255, 0.94)',
-            elevation: 10,
+            borderColor: colors.border,
+            borderRadius: 20,
+            backgroundColor: colors.surface,
+            elevation: 5,
             shadowColor: colors.forest,
-            shadowOffset: { width: 0, height: 5 },
-            shadowOpacity: 0.1,
-            shadowRadius: 16,
+            shadowOffset: { width: 0, height: 3 },
+            shadowOpacity: 0.07,
+            shadowRadius: 9,
           },
           tabBarItemStyle: {
             flex: 1,
-            marginHorizontal: 2,
-            marginVertical: 3,
-            borderRadius: 16,
+            marginHorizontal: 1,
+            marginVertical: 2,
+            borderRadius: 14,
           },
-          tabBarActiveBackgroundColor: colors.primarySoft,
-          tabBarIconStyle: { marginTop: 0 },
+          tabBarActiveBackgroundColor: 'transparent',
+          tabBarIconStyle: { marginTop: 1 },
+          tabBarLabelStyle: {
+            marginBottom: 1,
+            fontSize: 10,
+            fontWeight: '600',
+          },
+          tabBarLabelPosition: 'below-icon',
         }}>
         <Tab.Screen
           name="Home"

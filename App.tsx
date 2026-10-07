@@ -18,12 +18,15 @@ import {
 import MainTabNavigator from './src/navigation/MainTabNavigator';
 import LoginScreen from './src/screens/LoginScreen';
 import RegisterScreen from './src/screens/RegisterScreen';
+import AuthEntryScreen from './src/screens/AuthEntryScreen';
 import type { Session } from '@supabase/supabase-js';
 
 function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [authScreen, setAuthScreen] = useState<'login' | 'register'>('login');
+  const [authScreen, setAuthScreen] = useState<
+    'welcome' | 'choice' | 'login' | 'register'
+  >('welcome');
   const [sessionError, setSessionError] = useState<string | null>(null);
   const authEventReceived = useRef(false);
 
@@ -113,16 +116,26 @@ function App() {
         </View>
       ) : session ? (
         <MainTabNavigator />
+      ) : authScreen === 'welcome' || authScreen === 'choice' ? (
+        <AuthEntryScreen
+          mode={authScreen}
+          initialError={sessionError}
+          onGetStarted={() => setAuthScreen('choice')}
+          onOpenLogin={() => setAuthScreen('login')}
+          onOpenRegister={() => setAuthScreen('register')}
+        />
       ) : authScreen === 'register' ? (
         <RegisterScreen
           onAuthenticated={openAuthenticatedSession}
           onOpenLogin={() => setAuthScreen('login')}
+          onBackToEntry={() => setAuthScreen('choice')}
         />
       ) : (
         <LoginScreen
           initialError={sessionError}
           onAuthenticated={openAuthenticatedSession}
           onOpenRegister={() => setAuthScreen('register')}
+          onBackToEntry={() => setAuthScreen('choice')}
         />
       )}
     </SafeAreaProvider>

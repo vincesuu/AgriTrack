@@ -125,9 +125,9 @@ const styles = StyleSheet.create({
   },
   problemTrigger: {
     minHeight: 64,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.lg,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   triggerText: {
     flex: 1,

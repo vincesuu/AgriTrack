@@ -50,9 +50,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.lg,
-    backgroundColor: 'rgba(229, 238, 228, 0.88)',
+    backgroundColor: colors.primarySoft,
   },
   iconContainer: {
     width: 34,
@@ -60,7 +60,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.md,
-    backgroundColor: 'rgba(255, 255, 255, 0.75)',
+    backgroundColor: colors.surface,
   },
   text: {
     color: colors.primary,

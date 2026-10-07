@@ -25,6 +25,7 @@ import type { LucideIcon } from 'lucide-react-native';
 import BoholLocationPicker from '../components/BoholLocationPicker';
 import ScreenLayout from '../components/ScreenLayout';
 import SectionHeading from '../components/SectionHeading';
+import FeatureIcon from '../components/FeatureIcon';
 import { BOHOL_PROVINCE } from '../constants/boholLocations';
 import { colors, radii, spacing, typography } from '../constants/theme';
 import { logout } from '../services/authService';
@@ -211,7 +212,7 @@ function ProfileScreen() {
             </View>
             <View style={styles.profileCardFooter}>
               <View style={styles.heroLocation}>
-                <MapPin color={colors.sageBright} size={15} strokeWidth={2} />
+                <MapPin color={colors.sageDark} size={15} strokeWidth={2} />
                 <Text style={styles.profileLocation}>
                   {profile?.municipality
                     ? `${profile.municipality}, ${profile.province || BOHOL_PROVINCE}`
@@ -229,7 +230,7 @@ function ProfileScreen() {
                   pressed && styles.editButtonPressed,
                   profile === null && styles.disabled,
                 ]}>
-                <Pencil color={colors.surface} size={15} strokeWidth={2.1} />
+                <Pencil color={colors.primary} size={15} strokeWidth={2.1} />
                 <Text style={styles.editButtonText}>Edit profile</Text>
               </Pressable>
             </View>
@@ -305,13 +306,7 @@ function ProfileScreen() {
       {isEditing ? (
         <View style={styles.form}>
           <View style={styles.formHeader}>
-            <View style={styles.formIcon}>
-              <CircleUserRound
-                color={colors.primary}
-                size={20}
-                strokeWidth={2}
-              />
-            </View>
+            <FeatureIcon icon={CircleUserRound} />
             <View style={styles.formHeadingText}>
               <Text style={styles.formTitle}>Edit profile</Text>
               <Text style={styles.formSubtitle}>
@@ -466,27 +461,25 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.md,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.xl,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   mutedText: {
     color: colors.textMuted,
     fontSize: typography.small,
   },
   profileCard: {
-    position: 'relative',
-    overflow: 'hidden',
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
+    borderColor: colors.border,
     borderRadius: radii.xl,
-    backgroundColor: colors.forest,
+    backgroundColor: colors.surface,
     shadowColor: colors.forest,
-    shadowOffset: { width: 0, height: 9 },
-    shadowOpacity: 0.14,
-    shadowRadius: 17,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 1,
   },
   profileSummary: {
     flexDirection: 'row',
@@ -499,8 +492,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: radii.pill,
     borderWidth: 1,
-    borderColor: 'rgba(220, 233, 216, 0.32)',
-    backgroundColor: 'rgba(220, 233, 216, 0.12)',
+    borderColor: colors.border,
+    backgroundColor: colors.primarySoft,
   },
   avatarInner: {
     width: 56,
@@ -508,10 +501,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.pill,
-    backgroundColor: 'rgba(220, 233, 216, 0.18)',
+    backgroundColor: colors.surface,
   },
   avatarText: {
-    color: colors.sageBright,
+    color: colors.primary,
     fontSize: typography.title,
     fontWeight: '700',
     letterSpacing: 0.4,
@@ -523,20 +516,20 @@ const styles = StyleSheet.create({
   },
   identityEyebrow: {
     marginBottom: spacing.xs,
-    color: colors.sageBright,
+    color: colors.sageDark,
     fontSize: typography.caption,
     fontWeight: '700',
     letterSpacing: 1,
   },
   profileName: {
-    color: colors.surface,
+    color: colors.text,
     fontSize: typography.title,
     fontWeight: '700',
     lineHeight: 34,
   },
   profileLocation: {
     flex: 1,
-    color: colors.surface,
+    color: colors.textMuted,
     fontSize: typography.small,
     fontWeight: '600',
     lineHeight: 20,
@@ -555,7 +548,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.lg,
     paddingTop: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(255, 255, 255, 0.2)',
+    borderTopColor: colors.border,
   },
   editButton: {
     minHeight: 44,
@@ -565,15 +558,15 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
     paddingHorizontal: spacing.md,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
+    borderColor: colors.border,
     borderRadius: radii.lg,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    backgroundColor: colors.primarySoft,
   },
   editButtonPressed: {
-    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    backgroundColor: colors.sage,
   },
   editButtonText: {
-    color: colors.surface,
+    color: colors.primary,
     fontSize: typography.caption,
     fontWeight: '700',
   },
@@ -583,9 +576,9 @@ const styles = StyleSheet.create({
   informationCard: {
     paddingHorizontal: spacing.lg,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.xl,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
     shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.04,
@@ -633,9 +626,9 @@ const styles = StyleSheet.create({
   preferencesCard: {
     paddingHorizontal: spacing.lg,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.xl,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   preferenceRow: {
     minHeight: 58,
@@ -680,28 +673,20 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.xl,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
     shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.06,
-    shadowRadius: 14,
-    elevation: 2,
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 1,
   },
   formHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     marginBottom: spacing.lg,
-  },
-  formIcon: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.lg,
-    backgroundColor: colors.sage,
   },
   formHeadingText: {
     flex: 1,
@@ -737,13 +722,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   input: {
-    minHeight: 50,
-    marginBottom: spacing.lg,
+    minHeight: 52,
+    marginBottom: spacing.md,
     paddingHorizontal: spacing.md,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
-    borderRadius: radii.lg,
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    backgroundColor: '#F8F9F6',
     color: colors.text,
     fontSize: typography.small,
   },
@@ -791,7 +776,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: spacing.lg,
     borderRadius: radii.lg,
-    backgroundColor: colors.forest,
+    backgroundColor: colors.primary,
   },
   primaryPressed: {
     backgroundColor: colors.primaryDark,
@@ -816,7 +801,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(140, 81, 71, 0.16)',
     borderRadius: radii.xl,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   retryButton: {
     minHeight: 44,
@@ -824,9 +809,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
     marginTop: spacing.sm,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.lg,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   signOutButton: {
     minHeight: 54,
@@ -838,7 +823,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(140, 81, 71, 0.18)',
     borderRadius: radii.lg,
-    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    backgroundColor: colors.surface,
   },
   signOutPressed: {
     backgroundColor: colors.earthSoft,

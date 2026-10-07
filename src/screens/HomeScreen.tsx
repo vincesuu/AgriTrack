@@ -6,18 +6,29 @@ import {
   Text,
   View,
 } from 'react-native';
-import { ClipboardList, Layers3, Sprout } from 'lucide-react-native';
+import {
+  Bug,
+  ClipboardList,
+  Droplets,
+  Leaf,
+  Shovel,
+  Sprout,
+  Tractor,
+  Wheat,
+} from 'lucide-react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import ActivityRecord from '../components/ActivityRecord';
 import CachedDataNotice from '../components/CachedDataNotice';
 import EmptyState from '../components/EmptyState';
+import { HomeCropCard, HomeFarmCard } from '../components/HomeOverviewCard';
 import QuickActionButton from '../components/QuickActionButton';
 import RecordList, { RecordListRow } from '../components/RecordList';
 import ScreenLayout from '../components/ScreenLayout';
 import SectionHeading from '../components/SectionHeading';
 import StatusLabel from '../components/StatusLabel';
 import { colors, radii, spacing, typography } from '../constants/theme';
+import type { LucideIcon } from 'lucide-react-native';
 import { getActivities } from '../services/activityService';
 import { getCrops } from '../services/cropService';
 import { getFarms } from '../services/farmService';
@@ -102,6 +113,30 @@ function formatDate(date: string): string {
   ];
 
   return `${day} ${monthNames[Number(month) - 1]} ${year}`;
+}
+
+function getActivityPresentation(type: Activity['activity_type']): {
+  icon: LucideIcon;
+  tone: 'green' | 'earth' | 'amber';
+} {
+  switch (type) {
+    case 'Land Preparation':
+      return { icon: Shovel, tone: 'earth' };
+    case 'Planting':
+      return { icon: Sprout, tone: 'green' };
+    case 'Watering':
+      return { icon: Droplets, tone: 'green' };
+    case 'Fertilizing':
+      return { icon: Sprout, tone: 'green' };
+    case 'Weeding':
+      return { icon: Leaf, tone: 'green' };
+    case 'Pest Control':
+      return { icon: Bug, tone: 'amber' };
+    case 'Harvesting':
+      return { icon: Wheat, tone: 'earth' };
+    case 'Other':
+      return { icon: ClipboardList, tone: 'green' };
+  }
 }
 
 function HomeScreen() {
@@ -202,8 +237,8 @@ function HomeScreen() {
     <ScreenLayout
       variant="home"
       greeting={greeting}
-      title="Your farm, at a glance"
-      subtitle="A current overview of your farms and recorded work.">
+      title="Welcome back"
+      subtitle="Here’s what’s happening across your farm.">
       <CachedDataNotice
         visible={showingSavedData || partialDataWarning}
         message={
@@ -234,30 +269,32 @@ function HomeScreen() {
         </View>
       ) : (
         <>
-          <SectionHeading title="Field snapshot" detail="A clear view of your season" />
-          <View style={styles.overviewCard}>
-            <Text style={styles.overviewEyebrow}>YOUR OPERATION</Text>
-            <View style={styles.summaryGrid}>
-              <SummaryValue
-                label="Farms"
-                value={dashboard.farms.length}
-                isFirst
-              />
-              <SummaryValue label="Crops" value={dashboard.crops.length} />
-              <SummaryValue
-                label="Activities"
-                value={dashboard.activities.length}
-              />
-            </View>
-            <View style={styles.cropSummary}>
-              <CropCount label="Planned" value={plannedCrops} tone="sage" />
-              <CropCount label="Growing" value={growingCrops} tone="green" />
-              <CropCount
-                label="Ready for harvest"
-                value={readyCrops}
-                tone="earth"
-              />
-            </View>
+          <SectionHeading title="Your overview" detail="A quick look at your farm records" />
+          <View style={styles.summaryGrid}>
+            <SummaryValue
+              label="Farms"
+              value={dashboard.farms.length}
+              icon={Tractor}
+            />
+            <SummaryValue
+              label="Crops"
+              value={dashboard.crops.length}
+              icon={Sprout}
+            />
+            <SummaryValue
+              label="Activities"
+              value={dashboard.activities.length}
+              icon={ClipboardList}
+            />
+          </View>
+          <View style={styles.cropSummary}>
+            <CropCount label="Planned" value={plannedCrops} tone="sage" />
+            <CropCount label="Growing" value={growingCrops} tone="green" />
+            <CropCount
+              label="Ready for harvest"
+              value={readyCrops}
+              tone="earth"
+            />
           </View>
 
           <View style={styles.section}>
@@ -265,7 +302,7 @@ function HomeScreen() {
             <View style={styles.actionRow}>
               <QuickActionButton
                 label="Farms"
-                icon={Layers3}
+                icon={Tractor}
                 onPress={() => navigation.navigate('Farms')}
               />
               <QuickActionButton
@@ -298,39 +335,11 @@ function HomeScreen() {
                     : undefined
                 }
               />
-              <RecordList variant="glass">
-                {dashboard.farms.slice(0, 3).map((farm, index) => (
-                  <RecordListRow
-                    key={farm.id}
-                    isLast={index === Math.min(dashboard.farms.length, 3) - 1}>
-                    <Text style={styles.farmName}>{farm.farm_name}</Text>
-                    <Text style={styles.farmLocation}>
-                      {farm.municipality}, Bohol
-                    </Text>
-                    {farm.syncStatus ? (
-                      <StatusLabel
-                        label={
-                          farm.syncStatus === 'failed'
-                            ? 'Sync failed'
-                            : farm.syncStatus === 'syncing'
-                              ? 'Syncing'
-                              : 'Pending sync'
-                        }
-                        tone={farm.syncStatus === 'failed' ? 'amber' : 'green'}
-                      />
-                    ) : null}
-                    <View style={styles.farmDetails}>
-                      <Text style={styles.farmDetail}>
-                        {farm.area_hectares} ha
-                      </Text>
-                      <Text style={styles.detailSeparator}>·</Text>
-                      <Text style={styles.farmDetail}>
-                        {farm.primary_crop}
-                      </Text>
-                    </View>
-                  </RecordListRow>
+              <View style={styles.cardGrid}>
+                {dashboard.farms.slice(0, 3).map(farm => (
+                  <HomeFarmCard key={farm.id} farm={farm} />
                 ))}
-              </RecordList>
+              </View>
               {dashboard.farms.length > 3 ? (
                 <Pressable
                   accessibilityRole="button"
@@ -342,10 +351,47 @@ function HomeScreen() {
             </View>
           )}
 
+          {dashboard.crops.length > 0 ? (
+            <View style={styles.section}>
+              <SectionHeading
+                title="Crop overview"
+                detail={
+                  dashboard.crops.length > 4
+                    ? `Showing 4 of ${dashboard.crops.length} crops`
+                    : undefined
+                }
+              />
+              <View style={styles.cardGrid}>
+                {dashboard.crops.slice(0, 4).map(crop => (
+                  <HomeCropCard
+                    key={crop.id}
+                    crop={crop}
+                    farmName={
+                      farmNames.get(crop.farm_id) ?? 'Farm no longer available'
+                    }
+                    expectedHarvest={
+                      crop.expected_harvest_date
+                        ? `Harvest expected ${formatDate(crop.expected_harvest_date)}`
+                        : 'Harvest date not set'
+                    }
+                  />
+                ))}
+              </View>
+              {dashboard.crops.length > 4 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => navigation.navigate('Crops')}
+                  style={styles.viewAllButton}>
+                  <Text style={styles.viewAllText}>View all crops</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+
           {harvestAttention.length > 0 ? (
             <View style={styles.section}>
               <SectionHeading title="Harvest attention" />
-              <RecordList variant="glass">
+              <RecordList>
                 {harvestAttention.slice(0, 4).map((crop, index) => {
                   const daysOverdue = getDaysSinceDate(
                     crop.expected_harvest_date,
@@ -386,11 +432,14 @@ function HomeScreen() {
                 No activities recorded yet.
               </Text>
             ) : (
-              <RecordList variant="glass">
+              <RecordList>
                 {dashboard.activities.slice(0, 4).map((activity, index) => {
                   const cropName = activity.crop_id
                     ? cropNames.get(activity.crop_id)
                     : null;
+                  const presentation = getActivityPresentation(
+                    activity.activity_type,
+                  );
                   const activityDetails = [
                     farmNames.get(activity.farm_id) ??
                       'Farm no longer available',
@@ -409,6 +458,8 @@ function HomeScreen() {
                         title={activity.activity_type}
                         date={formatDate(activity.activity_date)}
                         detail={activityDetails.join(' · ')}
+                        icon={presentation.icon}
+                        tone={presentation.tone}
                       />
                     </RecordListRow>
                   );
@@ -425,14 +476,17 @@ function HomeScreen() {
 function SummaryValue({
   label,
   value,
-  isFirst = false,
+  icon: Icon,
 }: {
   label: string;
   value: number;
-  isFirst?: boolean;
+  icon: LucideIcon;
 }) {
   return (
-    <View style={[styles.summaryValue, !isFirst && styles.summaryDivider]}>
+    <View style={styles.summaryValue}>
+      <View style={styles.summaryIcon}>
+        <Icon color={colors.primary} size={17} strokeWidth={2} />
+      </View>
       <Text style={styles.summaryNumber}>{value}</Text>
       <Text style={styles.summaryLabel}>{label}</Text>
     </View>
@@ -472,7 +526,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radii.lg,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   errorText: {
     color: colors.danger,
@@ -500,68 +554,62 @@ const styles = StyleSheet.create({
   },
   summaryGrid: {
     flexDirection: 'row',
-    marginTop: spacing.sm,
-    paddingVertical: spacing.md,
-  },
-  overviewCard: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.22)',
-    borderRadius: radii.xl,
-    backgroundColor: colors.forest,
-    shadowColor: colors.forest,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.12,
-    shadowRadius: 16,
-    elevation: 3,
-  },
-  overviewEyebrow: {
-    color: colors.sageBright,
-    fontSize: typography.caption,
-    fontWeight: '700',
-    letterSpacing: 1.1,
+    gap: spacing.sm,
   },
   summaryValue: {
     flex: 1,
     alignItems: 'center',
+    minHeight: 108,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.lg,
+    backgroundColor: colors.surface,
+    shadowColor: colors.forest,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.035,
+    shadowRadius: 8,
+    elevation: 1,
   },
-  summaryDivider: {
-    borderLeftWidth: StyleSheet.hairlineWidth,
-    borderLeftColor: 'rgba(255, 255, 255, 0.24)',
+  summaryIcon: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.xs,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primarySoft,
   },
   summaryNumber: {
-    color: colors.surface,
-    fontSize: typography.display,
-    fontWeight: '700',
-    letterSpacing: -1.2,
+    color: colors.text,
+    fontSize: 23,
+    fontWeight: '800',
+    letterSpacing: -0.6,
   },
   summaryLabel: {
-    marginTop: spacing.xs,
-    color: 'rgba(255, 255, 255, 0.76)',
-    fontSize: typography.caption,
+    marginTop: 2,
+    color: colors.textMuted,
+    fontSize: 11,
     fontWeight: '600',
   },
   cropSummary: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.sm,
-    marginTop: spacing.xs,
-    paddingTop: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255, 255, 255, 0.18)',
+    gap: spacing.xs,
+    marginTop: spacing.md,
   },
   cropCount: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
+    paddingVertical: spacing.sm,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.16)',
-    borderRadius: radii.md,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderColor: colors.border,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surface,
   },
   cropDot: {
     width: 7,
@@ -578,12 +626,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#D6B58D',
   },
   cropCountLabel: {
-    color: 'rgba(255, 255, 255, 0.78)',
-    fontSize: typography.caption,
+    color: colors.textMuted,
+    fontSize: 11,
   },
   cropCountValue: {
-    color: colors.surface,
-    fontSize: typography.caption,
+    color: colors.text,
+    fontSize: 11,
     fontWeight: '700',
   },
   section: {
@@ -593,34 +641,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.sm,
   },
-  farmName: {
-    color: colors.text,
-    fontSize: typography.subtitle,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-  },
   farmLocation: {
     marginTop: spacing.xs,
     color: colors.textMuted,
     fontSize: typography.small,
     lineHeight: 20,
   },
-  farmDetails: {
+  cardGrid: {
     flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: spacing.md,
-    paddingTop: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
-  farmDetail: {
-    color: colors.text,
-    fontSize: typography.caption,
-    fontWeight: '600',
-  },
-  detailSeparator: {
-    marginHorizontal: spacing.sm,
-    color: colors.textMuted,
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: spacing.md,
   },
   viewAllButton: {
     minHeight: 44,

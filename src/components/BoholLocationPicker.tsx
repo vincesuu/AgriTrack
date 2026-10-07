@@ -125,7 +125,10 @@ function BoholLocationPicker({
             placeholder="Search city or municipality"
             placeholderTextColor={colors.textMuted}
             returnKeyType="search"
-            style={styles.searchInput}
+            style={[
+              styles.searchInput,
+              variant !== 'auth' && styles.modernSearchInput,
+            ]}
             value={search}
           />
 
@@ -189,20 +192,20 @@ const styles = StyleSheet.create({
   },
   farmTrigger: {
     minHeight: 58,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.lg,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   profileTrigger: {
     minHeight: 62,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.lg,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   authTrigger: {
     minHeight: 62,
     marginBottom: spacing.md,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.lg,
     backgroundColor: 'rgba(255, 255, 255, 0.94)',
   },
@@ -274,11 +277,14 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
     paddingHorizontal: spacing.md,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.glassBorder,
     borderRadius: radii.md,
     backgroundColor: colors.surface,
     color: colors.text,
     fontSize: typography.small,
+  },
+  modernSearchInput: {
+    borderColor: colors.border,
   },
   locationList: {
     paddingHorizontal: spacing.xl,

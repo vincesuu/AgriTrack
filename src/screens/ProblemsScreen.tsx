@@ -32,6 +32,7 @@ import RequiredCropSelector from '../components/RequiredCropSelector';
 import CachedDataNotice from '../components/CachedDataNotice';
 import ScreenLayout from '../components/ScreenLayout';
 import SectionHeading from '../components/SectionHeading';
+import FeatureIcon from '../components/FeatureIcon';
 import StatusLabel from '../components/StatusLabel';
 import { colors, radii, spacing, typography } from '../constants/theme';
 import { getCrops } from '../services/cropService';
@@ -482,13 +483,7 @@ function ProblemsScreen() {
       {isFormOpen ? (
         <View style={styles.form}>
           <View style={styles.formHeader}>
-            <View style={styles.formIcon}>
-              <TriangleAlert
-                color={colors.primary}
-                size={20}
-                strokeWidth={2}
-              />
-            </View>
+            <FeatureIcon icon={Bug} />
             <View style={styles.formHeadingText}>
               <Text style={styles.formTitle}>
                 {editingProblemId ? 'Edit field report' : 'Report a problem'}
@@ -725,24 +720,23 @@ function ProblemsScreen() {
               description="Choose another status filter to see your reports."
             />
           ) : (
-            <RecordList variant="glass">
+            <RecordList variant="cards">
               {visibleProblems.map((problem, index) => (
                 <RecordListRow
                   key={problem.id}
-                  isLast={index === visibleProblems.length - 1}>
+                  isLast={index === visibleProblems.length - 1}
+                  variant="card">
                   <View style={styles.reportCard}>
-                    <View style={styles.reportIcon}>
-                      {(() => {
-                        const ProblemIcon = problemIcons[problem.problem_type];
-                        return (
-                          <ProblemIcon
-                            color={colors.primary}
-                            size={20}
-                            strokeWidth={1.9}
-                          />
-                        );
-                      })()}
-                    </View>
+                    {(() => {
+                      const ProblemIcon = problemIcons[problem.problem_type];
+                      return (
+                        <FeatureIcon
+                          icon={ProblemIcon}
+                          size={42}
+                          iconSize={20}
+                        />
+                      );
+                    })()}
                     <View style={styles.reportContent}>
                       <View style={styles.reportHeading}>
                         <Text style={styles.problemType}>
@@ -936,10 +930,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
     borderRadius: radii.lg,
-    backgroundColor: colors.forest,
-    shadowColor: colors.forest,
+    backgroundColor: colors.primary,
+    shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
+    shadowOpacity: 0.08,
     shadowRadius: 9,
     elevation: 2,
   },
@@ -971,28 +965,20 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xl,
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.xl,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
     shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 7 },
-    shadowOpacity: 0.07,
-    shadowRadius: 16,
-    elevation: 2,
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 1,
   },
   formHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     marginBottom: spacing.lg,
-  },
-  formIcon: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.lg,
-    backgroundColor: colors.sage,
   },
   formHeadingText: {
     flex: 1,
@@ -1073,9 +1059,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
-    borderRadius: radii.lg,
-    backgroundColor: 'rgba(255, 255, 255, 0.84)',
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    backgroundColor: colors.surface,
   },
   typeOptionButton: {
     paddingHorizontal: spacing.md,
@@ -1123,13 +1109,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   input: {
-    minHeight: 50,
-    marginBottom: spacing.lg,
+    minHeight: 52,
+    marginBottom: spacing.md,
     paddingHorizontal: spacing.md,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
-    borderRadius: radii.lg,
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    backgroundColor: '#F8F9F6',
     color: colors.text,
     fontSize: typography.small,
   },
@@ -1168,8 +1154,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: spacing.lg,
     borderRadius: radii.lg,
-    backgroundColor: colors.forest,
-    shadowColor: colors.forest,
+    backgroundColor: colors.primary,
+    shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
     shadowRadius: 8,
@@ -1187,9 +1173,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: spacing.section,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.xl,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   loadingText: {
     marginTop: spacing.sm,
@@ -1202,16 +1188,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
     marginTop: spacing.sm,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.lg,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   messageCard: {
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.xl,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   emptyState: {
     paddingTop: spacing.xs,
@@ -1254,9 +1240,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.lg,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   filterSelected: {
     borderColor: 'rgba(40, 84, 60, 0.32)',
@@ -1285,16 +1271,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: spacing.md,
-  },
-  reportIcon: {
-    width: 42,
-    height: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(88, 116, 91, 0.14)',
-    borderRadius: radii.lg,
-    backgroundColor: 'rgba(220, 233, 216, 0.72)',
   },
   reportContent: {
     flex: 1,
@@ -1356,7 +1332,7 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     borderLeftWidth: 2,
     borderLeftColor: colors.sageDark,
-    backgroundColor: 'rgba(242, 244, 238, 0.8)',
+    backgroundColor: '#F8F9F6',
     color: colors.text,
     fontSize: typography.small,
     lineHeight: 21,

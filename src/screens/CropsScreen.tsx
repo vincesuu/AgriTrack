@@ -25,6 +25,7 @@ import IconActionButton from '../components/IconActionButton';
 import RecordList, { RecordListRow } from '../components/RecordList';
 import ScreenLayout from '../components/ScreenLayout';
 import SectionHeading from '../components/SectionHeading';
+import FeatureIcon from '../components/FeatureIcon';
 import StatusLabel from '../components/StatusLabel';
 import { colors, radii, spacing, typography } from '../constants/theme';
 import { getFarms } from '../services/farmService';
@@ -597,9 +598,7 @@ function CropsScreen() {
       {isFormOpen ? (
         <View style={styles.form}>
           <View style={styles.formHeader}>
-            <View style={styles.formIcon}>
-              <Sprout color={colors.primary} size={20} strokeWidth={2} />
-            </View>
+            <FeatureIcon icon={Sprout} />
             <View style={styles.formHeadingText}>
               <Text style={styles.formTitle}>
                 {editingCropId ? 'Edit crop details' : 'Add a crop'}
@@ -810,10 +809,16 @@ function CropsScreen() {
           />
         </View>
       ) : (
-        <RecordList variant="glass">
+        <RecordList variant="cards">
           {crops.map((crop, index) => (
-            <RecordListRow key={crop.id} isLast={index === crops.length - 1}>
+            <RecordListRow
+              key={crop.id}
+              isLast={index === crops.length - 1}
+              variant="card">
               <View style={styles.cropHeading}>
+                <View style={styles.cropVisual}>
+                  <Sprout color={colors.primary} size={20} strokeWidth={1.9} />
+                </View>
                 <View style={styles.cropTitleBlock}>
                   <Text style={styles.cropName}>{crop.crop_name}</Text>
                   {crop.variety ? (
@@ -930,10 +935,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
     borderRadius: radii.lg,
-    backgroundColor: colors.forest,
-    shadowColor: colors.forest,
+    backgroundColor: colors.primary,
+    shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
+    shadowOpacity: 0.08,
     shadowRadius: 9,
     elevation: 2,
   },
@@ -965,28 +970,20 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xl,
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.xl,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
     shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 7 },
-    shadowOpacity: 0.07,
-    shadowRadius: 16,
-    elevation: 2,
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 1,
   },
   formHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     marginBottom: spacing.lg,
-  },
-  formIcon: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.lg,
-    backgroundColor: colors.sage,
   },
   formHeadingText: {
     flex: 1,
@@ -1023,13 +1020,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   input: {
-    minHeight: 50,
-    marginBottom: spacing.lg,
+    minHeight: 52,
+    marginBottom: spacing.md,
     paddingHorizontal: spacing.md,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
-    borderRadius: radii.lg,
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    backgroundColor: '#F8F9F6',
     color: colors.text,
     fontSize: typography.small,
   },
@@ -1049,7 +1046,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radii.lg,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   statusSelected: {
     borderColor: 'rgba(40, 84, 60, 0.35)',
@@ -1071,9 +1068,9 @@ const styles = StyleSheet.create({
   dateGroup: {
     padding: spacing.md,
     borderWidth: 1,
-    borderColor: 'rgba(88, 116, 91, 0.12)',
+    borderColor: colors.border,
     borderRadius: radii.lg,
-    backgroundColor: 'rgba(220, 233, 216, 0.38)',
+    backgroundColor: '#F7F9F5',
   },
   dateHeading: {
     flexDirection: 'row',
@@ -1127,7 +1124,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(140, 81, 71, 0.16)',
     borderRadius: radii.lg,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   saveButton: {
     minHeight: 52,
@@ -1135,8 +1132,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: spacing.lg,
     borderRadius: radii.lg,
-    backgroundColor: colors.forest,
-    shadowColor: colors.forest,
+    backgroundColor: colors.primary,
+    shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
     shadowRadius: 8,
@@ -1154,9 +1151,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: spacing.section,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.xl,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   loadingText: {
     marginTop: spacing.sm,
@@ -1169,9 +1166,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
     marginTop: spacing.sm,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.lg,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   emptyState: {
     paddingTop: spacing.xs,
@@ -1189,6 +1186,14 @@ const styles = StyleSheet.create({
   cropTitleBlock: {
     flex: 1,
     flexShrink: 1,
+  },
+  cropVisual: {
+    width: 42,
+    height: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.md,
+    backgroundColor: colors.primarySoft,
   },
   cropName: {
     color: colors.text,
@@ -1225,7 +1230,9 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     padding: spacing.md,
     borderRadius: radii.lg,
-    backgroundColor: 'rgba(242, 244, 238, 0.88)',
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: '#F8F9F6',
   },
   timelineItem: {
     flex: 1,

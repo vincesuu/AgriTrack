@@ -9,7 +9,15 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Crosshair, MapPin, Plus, Ruler, Sprout, X } from 'lucide-react-native';
+import {
+  Crosshair,
+  LandPlot,
+  MapPin,
+  Plus,
+  Sprout,
+  Tractor,
+  X,
+} from 'lucide-react-native';
 import BoholLocationPicker from '../components/BoholLocationPicker';
 import CachedDataNotice from '../components/CachedDataNotice';
 import EmptyState from '../components/EmptyState';
@@ -19,6 +27,7 @@ import RecordList, { RecordListRow } from '../components/RecordList';
 import ScreenLayout from '../components/ScreenLayout';
 import SectionHeading from '../components/SectionHeading';
 import StatusLabel from '../components/StatusLabel';
+import FeatureIcon from '../components/FeatureIcon';
 import {
   BOHOL_PROVINCE,
   COUNTRY_NAME,
@@ -378,9 +387,7 @@ function FarmsScreen() {
       {isFormOpen ? (
         <View style={styles.form}>
           <View style={styles.formHeader}>
-            <View style={styles.formIcon}>
-              <Sprout color={colors.primary} size={20} strokeWidth={2} />
-            </View>
+            <FeatureIcon icon={Tractor} />
             <View style={styles.formHeadingText}>
               <Text style={styles.formTitle}>
                 {editingFarmId ? 'Edit farm details' : 'Set up a farm'}
@@ -544,13 +551,21 @@ function FarmsScreen() {
           />
         </View>
       ) : (
-        <RecordList variant="glass">
+        <RecordList variant="cards">
           {farms.map((farm, index) => (
-            <RecordListRow key={farm.id} isLast={index === farms.length - 1}>
+            <RecordListRow
+              key={farm.id}
+              isLast={index === farms.length - 1}
+              variant="card">
               <View style={styles.farmHeading}>
+                <FeatureIcon
+                  icon={Tractor}
+                  size={42}
+                  iconSize={22}
+                />
                 <Text style={styles.farmName}>{farm.farm_name}</Text>
                 <View style={styles.areaSummary}>
-                  <Ruler color={colors.earth} size={15} strokeWidth={2} />
+                  <LandPlot color={colors.earth} size={15} strokeWidth={2} />
                   <Text style={styles.area}>{farm.area_hectares}</Text>
                   <Text style={styles.areaUnitCard}>ha</Text>
                 </View>
@@ -636,10 +651,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
     borderRadius: radii.lg,
-    backgroundColor: colors.forest,
-    shadowColor: colors.forest,
+    backgroundColor: colors.primary,
+    shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
+    shadowOpacity: 0.08,
     shadowRadius: 9,
     elevation: 2,
   },
@@ -668,28 +683,20 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xl,
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.xl,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
     shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 7 },
-    shadowOpacity: 0.07,
-    shadowRadius: 16,
-    elevation: 2,
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    elevation: 1,
   },
   formHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
     marginBottom: spacing.lg,
-  },
-  formIcon: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.lg,
-    backgroundColor: colors.sage,
   },
   formHeadingText: {
     flex: 1,
@@ -725,13 +732,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   input: {
-    minHeight: 50,
-    marginBottom: spacing.lg,
+    minHeight: 52,
+    marginBottom: spacing.md,
     paddingHorizontal: spacing.md,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
-    borderRadius: radii.lg,
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    backgroundColor: '#F8F9F6',
     color: colors.text,
     fontSize: typography.small,
   },
@@ -757,9 +764,9 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
     padding: spacing.md,
     borderWidth: 1,
-    borderColor: 'rgba(88, 116, 91, 0.12)',
+    borderColor: colors.border,
     borderRadius: radii.lg,
-    backgroundColor: 'rgba(220, 233, 216, 0.42)',
+    backgroundColor: '#F7F9F5',
   },
   coordinatesHeading: {
     flexDirection: 'row',
@@ -773,7 +780,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.md,
-    backgroundColor: 'rgba(255, 255, 255, 0.76)',
+    backgroundColor: colors.primarySoft,
   },
   coordinatesHeadingText: {
     flex: 1,
@@ -808,7 +815,7 @@ const styles = StyleSheet.create({
     minHeight: 46,
     marginBottom: 0,
     paddingHorizontal: spacing.sm,
-    borderColor: 'rgba(88, 116, 91, 0.16)',
+    borderColor: colors.border,
     borderRadius: radii.md,
     fontSize: typography.caption,
   },
@@ -818,8 +825,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: spacing.lg,
     borderRadius: radii.lg,
-    backgroundColor: colors.forest,
-    shadowColor: colors.forest,
+    backgroundColor: colors.primary,
+    shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
     shadowRadius: 8,
@@ -852,9 +859,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: spacing.section,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     borderRadius: radii.xl,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   loadingText: {
     marginTop: spacing.sm,
@@ -866,10 +873,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: colors.glassBorder,
+    borderColor: colors.border,
     marginTop: spacing.sm,
     borderRadius: radii.lg,
-    backgroundColor: colors.surfaceGlass,
+    backgroundColor: colors.surface,
   },
   retryText: {
     color: colors.primary,

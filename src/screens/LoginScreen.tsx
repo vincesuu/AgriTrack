@@ -12,12 +12,14 @@ import { login } from '../services/authService';
 
 type LoginScreenProps = {
   onOpenRegister: () => void;
+  onBackToEntry: () => void;
   onAuthenticated: () => void;
   initialError?: string | null;
 };
 
 function LoginScreen({
   onOpenRegister,
+  onBackToEntry,
   onAuthenticated,
   initialError,
 }: LoginScreenProps) {
@@ -55,7 +57,8 @@ function LoginScreen({
       subtitle="Sign in to stay connected with your farm in Bohol."
       prompt="New to AgriTrack?"
       actionLabel="Create an account"
-      onAction={onOpenRegister}>
+      onAction={onOpenRegister}
+      onBackToEntry={onBackToEntry}>
       <View style={authStyles.form}>
         <Text style={authStyles.label}>Email address</Text>
         <TextInput

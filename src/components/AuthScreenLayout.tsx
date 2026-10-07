@@ -8,9 +8,10 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Sprout } from 'lucide-react-native';
+import { ChevronLeft, Sprout } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radii, spacing, typography } from '../constants/theme';
+import FarmIllustration from './FarmIllustration';
 
 type AuthScreenLayoutProps = PropsWithChildren<{
   title: string;
@@ -18,6 +19,7 @@ type AuthScreenLayoutProps = PropsWithChildren<{
   prompt: string;
   actionLabel: string;
   onAction: () => void;
+  onBackToEntry: () => void;
 }>;
 
 function AuthScreenLayout({
@@ -26,6 +28,7 @@ function AuthScreenLayout({
   prompt,
   actionLabel,
   onAction,
+  onBackToEntry,
   children,
 }: AuthScreenLayoutProps) {
   return (
@@ -37,15 +40,26 @@ function AuthScreenLayout({
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
-          <View style={styles.branding}>
-            <View style={styles.brandIcon}>
-              <Sprout color={colors.sageBright} size={25} strokeWidth={1.9} />
+          <View style={styles.topBar}>
+            <View style={styles.branding}>
+              <View style={styles.brandIcon}>
+                <Sprout color={colors.surface} size={23} strokeWidth={2} />
+              </View>
+              <View style={styles.brandCopy}>
+                <Text style={styles.brand}>AgriTrack</Text>
+                <Text style={styles.brandLocation}>BOHOL FARM MANAGEMENT</Text>
+              </View>
             </View>
-            <View style={styles.brandCopy}>
-              <Text style={styles.brand}>AgriTrack</Text>
-              <Text style={styles.brandLocation}>BOHOL · FARM MANAGEMENT</Text>
-            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Back to sign in options"
+              onPress={onBackToEntry}
+              hitSlop={8}
+              style={styles.backButton}>
+              <ChevronLeft color={colors.primary} size={22} />
+            </Pressable>
           </View>
+          <FarmIllustration variant="compact" />
           <View style={styles.header}>
             <Text style={styles.title}>{title}</Text>
             <Text style={styles.subtitle}>{subtitle}</Text>
@@ -77,62 +91,67 @@ const styles = StyleSheet.create({
   content: {
     flexGrow: 1,
     paddingHorizontal: spacing.xl,
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.section,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xxl,
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.lg,
   },
   branding: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: spacing.md,
-    marginBottom: spacing.xl,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
-    borderRadius: radii.lg,
-    backgroundColor: colors.forest,
+    gap: spacing.sm,
   },
   brandIcon: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.md,
+    backgroundColor: colors.primary,
+  },
+  backButton: {
     width: 42,
     height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(220, 233, 216, 0.22)',
-    borderRadius: radii.md,
-    backgroundColor: 'rgba(220, 233, 216, 0.12)',
+    borderRadius: radii.pill,
+    backgroundColor: colors.primarySoft,
   },
   brandCopy: {
     paddingRight: spacing.xs,
   },
   header: {
-    marginBottom: spacing.xl,
+    marginTop: spacing.xl,
+    marginBottom: spacing.lg,
   },
   brand: {
-    color: colors.surface,
+    color: colors.text,
     fontSize: typography.subtitle,
-    fontWeight: '700',
-    letterSpacing: -0.2,
+    fontWeight: '800',
+    letterSpacing: -0.3,
   },
   brandLocation: {
     marginTop: 2,
-    color: colors.sageBright,
-    fontSize: 10,
+    color: colors.sageDark,
+    fontSize: 9,
     fontWeight: '700',
     letterSpacing: 0.9,
   },
   title: {
     color: colors.text,
-    fontSize: typography.title,
-    fontWeight: '700',
-    letterSpacing: -0.5,
+    fontSize: 27,
+    fontWeight: '800',
+    letterSpacing: -0.7,
   },
   subtitle: {
     marginTop: spacing.sm,
     color: colors.textMuted,
     fontSize: typography.body,
-    lineHeight: 23,
+    lineHeight: 22,
   },
   footer: {
     flexDirection: 'row',
@@ -141,8 +160,6 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
     marginTop: spacing.xl,
     paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
   },
   prompt: {
     color: colors.textMuted,
@@ -157,25 +174,14 @@ const styles = StyleSheet.create({
 
 export const authStyles = StyleSheet.create({
   form: {
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.glassBorder,
-    borderRadius: radii.xl,
-    backgroundColor: colors.surfaceGlass,
-    shadowColor: colors.forest,
-    shadowOffset: { width: 0, height: 7 },
-    shadowOpacity: 0.07,
-    shadowRadius: 16,
-    elevation: 2,
+    paddingVertical: spacing.xs,
   },
   fieldGroup: {
     paddingTop: spacing.md,
     marginTop: spacing.xs,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
   },
   groupTitle: {
-    marginBottom: spacing.md,
+    marginBottom: spacing.sm,
     color: colors.sageDark,
     fontSize: typography.caption,
     fontWeight: '700',
@@ -189,13 +195,13 @@ export const authStyles = StyleSheet.create({
     fontWeight: '600',
   },
   input: {
-    minHeight: 50,
-    marginBottom: spacing.lg,
+    minHeight: 54,
+    marginBottom: spacing.md,
     paddingHorizontal: spacing.md,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
-    borderRadius: radii.lg,
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    borderColor: '#E5EAE3',
+    borderRadius: radii.md,
+    backgroundColor: '#F6F8F5',
     color: colors.text,
     fontSize: typography.small,
   },
@@ -222,12 +228,12 @@ export const authStyles = StyleSheet.create({
     lineHeight: 21,
   },
   submitButton: {
-    minHeight: 52,
+    minHeight: 58,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: spacing.xs,
-    borderRadius: radii.lg,
-    backgroundColor: colors.forest,
+    borderRadius: radii.pill,
+    backgroundColor: '#17652D',
     shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.12,

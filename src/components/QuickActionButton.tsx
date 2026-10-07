@@ -1,6 +1,7 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { colors, radii, spacing, typography } from '../constants/theme';
+import FeatureIcon from './FeatureIcon';
 
 type QuickActionButtonProps = {
   label: string;
@@ -15,9 +16,7 @@ function QuickActionButton({ label, icon: Icon, onPress }: QuickActionButtonProp
       accessibilityLabel={label}
       onPress={onPress}
       style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-      <View style={styles.markContainer}>
-        <Icon color={colors.primary} size={19} strokeWidth={2} />
-      </View>
+      <FeatureIcon icon={Icon} size={36} iconSize={19} />
       <Text style={styles.label}>{label}</Text>
     </Pressable>
   );
@@ -25,39 +24,26 @@ function QuickActionButton({ label, icon: Icon, onPress }: QuickActionButtonProp
 
 const styles = StyleSheet.create({
   button: {
-    minHeight: 72,
+    minHeight: 62,
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.md,
+    gap: spacing.xs,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.sm,
     borderWidth: 1,
-    borderColor: colors.glassBorder,
-    borderRadius: radii.lg,
-    backgroundColor: colors.surfaceGlass,
-    shadowColor: colors.primaryDark,
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    elevation: 2,
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    backgroundColor: colors.surface,
   },
   pressed: {
-    backgroundColor: colors.sage,
-  },
-  markContainer: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.sm,
-    borderRadius: radii.lg,
-    backgroundColor: colors.sage,
+    backgroundColor: colors.primarySoft,
   },
   label: {
     color: colors.text,
-    fontSize: typography.small,
+    fontSize: typography.caption,
     fontWeight: '700',
-    lineHeight: 19,
+    lineHeight: 16,
     textAlign: 'center',
   },
 });

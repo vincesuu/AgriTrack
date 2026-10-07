@@ -1,0 +1,83 @@
+import { StyleSheet, View } from 'react-native';
+import type { StyleProp, ViewStyle } from 'react-native';
+import type { LucideIcon } from 'lucide-react-native';
+import { colors, radii } from '../constants/theme';
+
+type FeatureIconTone = 'green' | 'earth' | 'amber' | 'danger' | 'inverse';
+
+type FeatureIconProps = {
+  icon: LucideIcon;
+  size?: number;
+  iconSize?: number;
+  tone?: FeatureIconTone;
+  style?: StyleProp<ViewStyle>;
+};
+
+const toneStyles: Record<
+  FeatureIconTone,
+  { backgroundColor: string; borderColor: string; color: string }
+> = {
+  green: {
+    backgroundColor: '#E8F1E6',
+    borderColor: '#D9E6D6',
+    color: colors.primary,
+  },
+  earth: {
+    backgroundColor: '#F5F0E8',
+    borderColor: '#EAE1D4',
+    color: colors.earth,
+  },
+  amber: {
+    backgroundColor: '#F8F1E2',
+    borderColor: '#EEE3C9',
+    color: colors.warning,
+  },
+  danger: {
+    backgroundColor: '#F7EBE8',
+    borderColor: '#EEDBD6',
+    color: colors.danger,
+  },
+  inverse: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+    color: colors.surface,
+  },
+};
+
+function FeatureIcon({
+  icon: Icon,
+  size = 44,
+  iconSize = 21,
+  tone = 'green',
+  style,
+}: FeatureIconProps) {
+  const palette = toneStyles[tone];
+
+  return (
+    <View
+      accessible={false}
+      style={[
+        styles.container,
+        {
+          width: size,
+          height: size,
+          backgroundColor: palette.backgroundColor,
+          borderColor: palette.borderColor,
+          borderRadius: Math.min(radii.md, size / 3),
+        },
+        style,
+      ]}>
+      <Icon color={palette.color} size={iconSize} strokeWidth={1.9} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
+});
+
+export default FeatureIcon;

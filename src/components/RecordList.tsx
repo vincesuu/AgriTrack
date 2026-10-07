@@ -5,9 +5,14 @@ import { colors, radii } from '../constants/theme';
 function RecordList({
   children,
   variant = 'standard',
-}: PropsWithChildren<{ variant?: 'standard' | 'glass' }>) {
+}: PropsWithChildren<{ variant?: 'standard' | 'glass' | 'cards' }>) {
   return (
-    <View style={[styles.list, variant === 'glass' && styles.glassList]}>
+    <View
+      style={[
+        styles.list,
+        variant === 'glass' && styles.glassList,
+        variant === 'cards' && styles.cardList,
+      ]}>
       {children}
     </View>
   );
@@ -16,9 +21,17 @@ function RecordList({
 export function RecordListRow({
   children,
   isLast = false,
-}: PropsWithChildren<{ isLast?: boolean }>) {
+  variant = 'standard',
+}: PropsWithChildren<{ isLast?: boolean; variant?: 'standard' | 'card' }>) {
   return (
-    <View style={[styles.row, !isLast && styles.divider]}>{children}</View>
+    <View
+      style={[
+        styles.row,
+        variant === 'card' && styles.cardRow,
+        variant !== 'card' && !isLast && styles.divider,
+      ]}>
+      {children}
+    </View>
   );
 }
 
@@ -31,16 +44,36 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   glassList: {
-    borderColor: colors.glassBorder,
-    backgroundColor: colors.surfaceGlass,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     shadowColor: colors.primaryDark,
     shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.04,
-    shadowRadius: 12,
+    shadowOpacity: 0.035,
+    shadowRadius: 9,
     elevation: 1,
+  },
+  cardList: {
+    overflow: 'visible',
+    gap: 12,
+    borderWidth: 0,
+    borderRadius: 0,
+    backgroundColor: 'transparent',
   },
   row: {
     padding: 18,
+  },
+  cardRow: {
+    overflow: 'hidden',
+    padding: 18,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.lg,
+    backgroundColor: colors.surface,
+    shadowColor: colors.forest,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.035,
+    shadowRadius: 9,
+    elevation: 1,
   },
   divider: {
     borderBottomWidth: StyleSheet.hairlineWidth,
