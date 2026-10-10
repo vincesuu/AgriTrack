@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   ActivityIndicator,
@@ -119,15 +119,31 @@ function WeatherScreen() {
   const [weatherError, setWeatherError] = useState<string | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [showingSavedFarms, setShowingSavedFarms] = useState(false);
+  const hasLoadedFarmsRef = useRef(false);
 
   const loadFarms = useCallback(async (isActive: () => boolean) => {
-    setIsLoadingFarms(true);
+    setIsLoadingFarms(!hasLoadedFarmsRef.current);
     setFarmLoadError(null);
     setShowingSavedFarms(false);
     try {
-      const farmResult = await getFarms();
+      const farmResult = await getFarms({
+        onCachedData: cached => {
+          if (isActive()) {
+            hasLoadedFarmsRef.current = true;
+            setFarms(cached.data);
+            setShowingSavedFarms(true);
+            setSelectedFarmId(current =>
+              cached.data.some(farm => farm.id === current)
+                ? current
+                : (cached.data[0]?.id ?? null),
+            );
+            setIsLoadingFarms(false);
+          }
+        },
+      });
       const loadedFarms = farmResult.data;
       if (isActive()) {
+        hasLoadedFarmsRef.current = true;
         setFarms(loadedFarms);
         setShowingSavedFarms(farmResult.source === 'cache');
         setSelectedFarmId(current =>
@@ -166,9 +182,9 @@ function WeatherScreen() {
     [farms, selectedFarmId],
   );
   const weatherLocation = useMemo(
-    () => (selectedFarm ? resolveWeatherLocation(selectedFarm) : null),
-    [selectedFarm],
-  );
+  () => (selectedFarm ? resolveWeatherLocation(selectedFarm) : null),
+  [selectedFarm],
+);
 
   useEffect(() => {
     if (

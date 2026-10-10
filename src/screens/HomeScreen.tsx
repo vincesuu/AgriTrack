@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -151,19 +151,54 @@ function HomeScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showingSavedData, setShowingSavedData] = useState(false);
   const [partialDataWarning, setPartialDataWarning] = useState(false);
+  const hasLoadedRef = useRef(false);
 
   const loadDashboard = useCallback(async (isActive: () => boolean) => {
-    setIsLoading(true);
+    setIsLoading(!hasLoadedRef.current);
     setLoadError(null);
     setShowingSavedData(false);
     setPartialDataWarning(false);
+    let hasCachedData = false;
 
     try {
       const [farmsResult, cropsResult, activitiesResult] =
         await Promise.allSettled([
-        getFarms(),
-        getCrops(),
-        getActivities(),
+        getFarms({
+          onCachedData: cached => {
+            hasCachedData = true;
+            if (isActive()) {
+              hasLoadedRef.current = true;
+              setDashboard(current => ({ ...current, farms: cached.data }));
+              setShowingSavedData(true);
+              setIsLoading(false);
+            }
+          },
+        }),
+        getCrops({
+          onCachedData: cached => {
+            hasCachedData = true;
+            if (isActive()) {
+              hasLoadedRef.current = true;
+              setDashboard(current => ({ ...current, crops: cached.data }));
+              setShowingSavedData(true);
+              setIsLoading(false);
+            }
+          },
+        }),
+        getActivities({
+          onCachedData: cached => {
+            hasCachedData = true;
+            if (isActive()) {
+              hasLoadedRef.current = true;
+              setDashboard(current => ({
+                ...current,
+                activities: cached.data,
+              }));
+              setShowingSavedData(true);
+              setIsLoading(false);
+            }
+          },
+        }),
       ]);
       if (farmsResult.status === 'rejected') {
         throw farmsResult.reason;
@@ -176,6 +211,7 @@ function HomeScreen() {
         activitiesResult.status === 'fulfilled' ? activitiesResult.value : null;
 
       if (isActive()) {
+        hasLoadedRef.current = true;
         setDashboard({
           farms: farms.data,
           crops: crops?.data ?? [],
@@ -190,9 +226,13 @@ function HomeScreen() {
       }
     } catch {
       if (isActive()) {
-        setLoadError(
-          'Could not load your farm overview. Check your connection and try again.',
-        );
+        if (hasCachedData) {
+          setPartialDataWarning(true);
+        } else {
+          setLoadError(
+            'Could not load your farm overview. Check your connection and try again.',
+          );
+        }
       }
     } finally {
       if (isActive()) {
@@ -213,24 +253,26 @@ function HomeScreen() {
     }, [loadDashboard]),
   );
 
-  const farmNames = new Map(
-    dashboard.farms.map(farm => [farm.id, farm.farm_name]),
+  const farmNames = useMemo(
+    () => new Map(dashboard.farms.map(farm => [farm.id, farm.farm_name])),
+    [dashboard.farms],
   );
-  const cropNames = new Map(
-    dashboard.crops.map(crop => [crop.id, crop.crop_name]),
+  const cropNames = useMemo(
+    () => new Map(dashboard.crops.map(crop => [crop.id, crop.crop_name])),
+    [dashboard.crops],
   );
-  const plannedCrops = dashboard.crops.filter(
-    crop => crop.status === 'Planned',
-  ).length;
-  const growingCrops = dashboard.crops.filter(
-    crop => crop.status === 'Growing',
-  ).length;
-  const readyCrops = dashboard.crops.filter(
-    crop => crop.status === 'Ready for Harvest',
-  ).length;
   const today = getLocalToday();
-  const harvestAttention = dashboard.crops.filter(crop =>
-    isHarvestAttention(crop, today),
+  const cropSummary = useMemo(
+    () => ({
+      planned: dashboard.crops.filter(crop => crop.status === 'Planned').length,
+      growing: dashboard.crops.filter(crop => crop.status === 'Growing').length,
+      ready: dashboard.crops.filter(crop => crop.status === 'Ready for Harvest')
+        .length,
+      harvestAttention: dashboard.crops.filter(crop =>
+        isHarvestAttention(crop, today),
+      ),
+    }),
+    [dashboard.crops, today],
   );
 
   return (
@@ -288,11 +330,11 @@ function HomeScreen() {
             />
           </View>
           <View style={styles.cropSummary}>
-            <CropCount label="Planned" value={plannedCrops} tone="sage" />
-            <CropCount label="Growing" value={growingCrops} tone="green" />
+            <CropCount label="Planned" value=            {cropSummary.planned} tone="sage" />
+            <CropCount label="Growing" value=            {cropSummary.growing} tone="green" />
             <CropCount
               label="Ready for harvest"
-              value={readyCrops}
+              value=              {cropSummary.ready}
               tone="earth"
             />
           </View>
@@ -388,11 +430,11 @@ function HomeScreen() {
             </View>
           ) : null}
 
-          {harvestAttention.length > 0 ? (
+          {cropSummary.harvestAttention.length > 0 ? (
             <View style={styles.section}>
               <SectionHeading title="Harvest attention" />
               <RecordList>
-                {harvestAttention.slice(0, 4).map((crop, index) => {
+                {cropSummary.harvestAttention.slice(0, 4).map((crop, index) => {
                   const daysOverdue = getDaysSinceDate(
                     crop.expected_harvest_date,
                     today,
@@ -407,7 +449,10 @@ function HomeScreen() {
                   return (
                     <RecordListRow
                       key={crop.id}
-                      isLast={index === Math.min(harvestAttention.length, 4) - 1}>
+                      isLast={
+                        index ===
+                        Math.min(cropSummary.harvestAttention.length, 4) - 1
+                      }>
                       <View style={styles.attentionRow}>
                         <View style={styles.attentionText}>
                           <Text style={styles.cropName}>{crop.crop_name}</Text>

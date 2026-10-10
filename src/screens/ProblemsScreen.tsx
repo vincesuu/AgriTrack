@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   ActivityIndicator,
@@ -226,38 +226,68 @@ function ProblemsScreen() {
   const [failedOperations, setFailedOperations] = useState(0);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const hasLoadedRef = useRef(false);
   const isMutationInProgress = isSaving || deletingProblemId !== null;
 
   const loadData = useCallback(async (
     isActive: () => boolean = () => true,
     shouldSync = true,
   ) => {
-    setIsLoading(true);
+    setIsLoading(!hasLoadedRef.current);
     setLoadError(null);
     setShowingSavedData(false);
     setSyncNotice(null);
-    try {
-      if (shouldSync) {
-        setIsSyncing(true);
-        try {
-          await syncPendingCropProblemOperations();
-        } catch (error) {
+    let beforeNetwork: Promise<unknown> | undefined;
+    if (shouldSync) {
+      setIsSyncing(true);
+      beforeNetwork = syncPendingCropProblemOperations()
+        .catch(error => {
           setSyncNotice(
             `Could not sync yet: ${getErrorMessage(
               error,
               'Saved crop problem changes remain on this device.',
             )}`,
           );
-        } finally {
-          setIsSyncing(false);
-        }
-      }
+        })
+        .finally(() => setIsSyncing(false));
+    }
+
+    try {
       const [loadedFarms, loadedCrops, loadedProblems] = await Promise.all([
-        getFarms(),
-        getCrops(),
-        getCropProblems(),
+        getFarms({
+          beforeNetwork,
+          onCachedData: cached => {
+            if (isActive()) {
+              setFarms(cached.data);
+              setShowingSavedData(true);
+            }
+          },
+        }),
+        getCrops({
+          beforeNetwork,
+          onCachedData: cached => {
+            if (isActive()) {
+              setCrops(cached.data);
+              setShowingSavedData(true);
+            }
+          },
+        }),
+        getCropProblems({
+          beforeNetwork,
+          onCachedData: cached => {
+            if (isActive()) {
+              hasLoadedRef.current = true;
+              setProblems(sortProblems(cached.data));
+              setPendingOperations(cached.pendingOperations);
+              setFailedOperations(cached.failedOperations);
+              setShowingSavedData(true);
+              setIsLoading(false);
+            }
+          },
+        }),
       ]);
       if (isActive()) {
+        hasLoadedRef.current = true;
         setFarms(loadedFarms.data);
         setCrops(loadedCrops.data);
         setProblems(sortProblems(loadedProblems.data));

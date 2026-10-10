@@ -34,6 +34,11 @@ export type CropReadResult = {
   failedOperations: number;
 };
 
+export type CropReadOptions = {
+  beforeNetwork?: Promise<unknown>;
+  onCachedData?: (result: CropReadResult) => void | Promise<void>;
+};
+
 export type CropMutationResult = {
   crop: CropWithSyncStatus;
   source: 'network' | 'offline';
@@ -100,8 +105,11 @@ async function ensureFarmAvailableOffline(
   }
 }
 
-export async function getCrops(): Promise<CropReadResult> {
+export async function getCrops(
+  options: CropReadOptions = {},
+): Promise<CropReadResult> {
   const userId = await getLocalAuthenticatedUserId();
+  const operationsPromise = getCropQueue(userId);
   let remoteResult: Awaited<ReturnType<typeof fetchResourceWithCache<Crop[]>>> | null =
     null;
   let readError: unknown;
@@ -111,6 +119,20 @@ export async function getCrops(): Promise<CropReadResult> {
       userId,
       resource: CROP_RESOURCE,
       isValidData: isCropArray,
+      beforeFetch: options.beforeNetwork,
+      onCachedData: async cached => {
+        const operations = options.beforeNetwork
+          ? await getCropQueue(userId)
+          : await operationsPromise;
+        await options.onCachedData?.({
+          data: mergeCropQueue(cached.data, operations),
+          source: 'cache',
+          cachedAt: cached.cachedAt,
+          pendingOperations: operations.length,
+          failedOperations: operations.filter(item => item.state === 'failed')
+            .length,
+        });
+      },
       fetchFresh: async () => {
         const { data, error } = await supabase
           .from('crops')
@@ -126,7 +148,7 @@ export async function getCrops(): Promise<CropReadResult> {
     readError = error;
   }
 
-  const operations = await getCropQueue(userId);
+  const operations = await operationsPromise;
   if (!remoteResult) {
     if (operations.length === 0) {
       throw readError;

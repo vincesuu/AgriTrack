@@ -33,6 +33,11 @@ export type FarmReadResult = {
   failedOperations: number;
 };
 
+export type FarmReadOptions = {
+  beforeNetwork?: Promise<unknown>;
+  onCachedData?: (result: FarmReadResult) => void | Promise<void>;
+};
+
 export type FarmMutationResult = {
   farm: FarmWithSyncStatus;
   source: 'network' | 'offline';
@@ -97,8 +102,11 @@ async function saveFarmCache(
   await updateCachedResource(userId, FARM_RESOURCE, isFarmArray, update);
 }
 
-export async function getFarms(): Promise<FarmReadResult> {
+export async function getFarms(
+  options: FarmReadOptions = {},
+): Promise<FarmReadResult> {
   const userId = await getLocalAuthenticatedUserId();
+  const operationsPromise = getFarmQueue(userId);
   let remoteResult:
     | Awaited<ReturnType<typeof fetchResourceWithCache<FarmRecord[]>>>
     | null = null;
@@ -109,6 +117,20 @@ export async function getFarms(): Promise<FarmReadResult> {
       userId,
       resource: FARM_RESOURCE,
       isValidData: isFarmArray,
+      beforeFetch: options.beforeNetwork,
+      onCachedData: async cached => {
+        const operations = options.beforeNetwork
+          ? await getFarmQueue(userId)
+          : await operationsPromise;
+        await options.onCachedData?.({
+          data: mergeFarmQueue(cached.data, operations),
+          source: 'cache',
+          cachedAt: cached.cachedAt,
+          pendingOperations: operations.length,
+          failedOperations: operations.filter(item => item.state === 'failed')
+            .length,
+        });
+      },
       fetchFresh: async () => {
         const { data, error } = await supabase
           .from('farms')
@@ -125,7 +147,7 @@ export async function getFarms(): Promise<FarmReadResult> {
     readError = error;
   }
 
-  const operations = await getFarmQueue(userId);
+  const operations = await operationsPromise;
   if (!remoteResult) {
     if (operations.length === 0) {
       throw readError;

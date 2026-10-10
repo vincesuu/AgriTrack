@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   ActivityIndicator,
@@ -120,27 +120,39 @@ function FarmsScreen() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const hasLoadedRef = useRef(false);
 
   const loadFarms = useCallback(async (shouldSync = true) => {
-    setIsLoading(true);
+    setIsLoading(!hasLoadedRef.current);
     setLoadError(null);
     setShowingSavedData(false);
     setSyncNotice(null);
 
-    try {
-      if (shouldSync) {
-        setIsSyncing(true);
-        try {
-          await syncPendingFarmOperations();
-        } catch {
+    let beforeNetwork: Promise<unknown> | undefined;
+    if (shouldSync) {
+      setIsSyncing(true);
+      beforeNetwork = syncPendingFarmOperations()
+        .catch(() => {
           setSyncNotice(
             'Could not sync yet. Saved farm changes remain on this device.',
           );
-        } finally {
-          setIsSyncing(false);
-        }
-      }
-      const result = await getFarms();
+        })
+        .finally(() => setIsSyncing(false));
+    }
+
+    try {
+      const result = await getFarms({
+        beforeNetwork,
+        onCachedData: cached => {
+          hasLoadedRef.current = true;
+          setFarms(cached.data);
+          setShowingSavedData(true);
+          setPendingOperations(cached.pendingOperations);
+          setFailedOperations(cached.failedOperations);
+          setIsLoading(false);
+        },
+      });
+      hasLoadedRef.current = true;
       setFarms(result.data);
       setShowingSavedData(result.source === 'cache');
       setPendingOperations(result.pendingOperations);
@@ -151,7 +163,6 @@ function FarmsScreen() {
     } catch (error) {
       setLoadError(getErrorMessage(error, 'Could not load your farms.'));
     } finally {
-      setIsSyncing(false);
       setIsLoading(false);
     }
   }, []);

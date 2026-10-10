@@ -67,13 +67,15 @@ function ProfileScreen() {
   const [isSaving, setIsSaving] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const saveInProgress = useRef(false);
+  const profileLoadedRef = useRef(false);
 
   const loadProfile = useCallback(async (isActive: () => boolean = () => true) => {
-    setIsLoading(true);
+    setIsLoading(!profileLoadedRef.current);
     setLoadError(null);
     try {
       const loadedProfile = await getFarmerProfile();
       if (isActive()) {
+        profileLoadedRef.current = true;
         setProfile(loadedProfile);
       }
     } catch {

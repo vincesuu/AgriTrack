@@ -51,6 +51,11 @@ export type ActivityReadResult = {
   failedOperations: number;
 };
 
+export type ActivityReadOptions = {
+  beforeNetwork?: Promise<unknown>;
+  onCachedData?: (result: ActivityReadResult) => void | Promise<void>;
+};
+
 export type ActivityMutationResult = {
   activity: ActivityWithSyncStatus;
   source: 'network' | 'offline';
@@ -189,10 +194,13 @@ async function queueActivityCreate(
   };
 }
 
-export async function getActivities(): Promise<ActivityReadResult> {
+export async function getActivities(
+  options: ActivityReadOptions = {},
+): Promise<ActivityReadResult> {
   const userId = await getLocalAuthenticatedUserId(
     'Please sign in again to manage activities.',
   );
+  const operationsPromise = getActivityQueue(userId);
   let remoteResult:
     | Awaited<ReturnType<typeof fetchResourceWithCache<Activity[]>>>
     | null = null;
@@ -203,6 +211,20 @@ export async function getActivities(): Promise<ActivityReadResult> {
       userId,
       resource: ACTIVITY_RESOURCE,
       isValidData: isActivityArray,
+      beforeFetch: options.beforeNetwork,
+      onCachedData: async cached => {
+        const operations = options.beforeNetwork
+          ? await getActivityQueue(userId)
+          : await operationsPromise;
+        await options.onCachedData?.({
+          data: mergeActivityQueue(cached.data, operations),
+          source: 'cache',
+          cachedAt: cached.cachedAt,
+          pendingOperations: operations.length,
+          failedOperations: operations.filter(item => item.state === 'failed')
+            .length,
+        });
+      },
       fetchFresh: async () => {
         const { data, error } = await supabase
           .from('activities')
@@ -219,7 +241,7 @@ export async function getActivities(): Promise<ActivityReadResult> {
     readError = error;
   }
 
-  const operations = await getActivityQueue(userId);
+  const operations = await operationsPromise;
   if (!remoteResult) {
     if (operations.length === 0) {
       throw readError;

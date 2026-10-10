@@ -16,7 +16,21 @@ type FetchResourceOptions<T> = {
   resource: string;
   fetchFresh: () => Promise<unknown>;
   isValidData: (value: unknown) => value is T;
+  beforeFetch?: Promise<unknown>;
+  onCachedData?: (data: ResourceData<T>) => void | Promise<void>;
 };
+
+type FreshResourceData = {
+  data: unknown;
+  cachedAt: string;
+};
+
+type ActiveRefresh = {
+  beforeFetch: Promise<unknown> | undefined;
+  promise: Promise<FreshResourceData>;
+};
+
+const activeRefreshes = new Map<string, ActiveRefresh>();
 
 export function getResourceCacheKey(userId: string, resource: string): string {
   return `agritrack:${encodeURIComponent(userId)}:${resource}`;
@@ -155,20 +169,66 @@ export async function fetchResourceWithCache<T>({
   resource,
   fetchFresh,
   isValidData,
+  beforeFetch,
+  onCachedData,
 }: FetchResourceOptions<T>): Promise<ResourceData<T>> {
   const key = getResourceCacheKey(userId, resource);
+  const cached = await readCache(key, isValidData);
+  if (cached) {
+    await onCachedData?.({ ...cached, source: 'cache' });
+  }
+
+  await beforeFetch;
 
   try {
-    const value = await fetchFresh();
-    if (!isValidData(value)) {
-      throw new Error(`The ${resource} response was incomplete.`);
+    let activeRefresh = activeRefreshes.get(key);
+    while (activeRefresh && activeRefresh.beforeFetch !== beforeFetch) {
+      try {
+        await activeRefresh.promise;
+      } catch {
+        // The current request still runs after the other refresh settles.
+      }
+      activeRefresh = activeRefreshes.get(key);
     }
 
-    const cachedAt = new Date().toISOString();
-    await writeCache(key, { data: value, cachedAt });
-    return { data: value, source: 'network', cachedAt };
+    if (activeRefresh) {
+      const fresh = await activeRefresh.promise;
+      if (!isValidData(fresh.data)) {
+        throw new Error(`The ${resource} response was incomplete.`);
+      }
+      return { ...fresh, data: fresh.data, source: 'network' };
+    }
+
+    const pendingRefresh = (async () => {
+      const value = await fetchFresh();
+      if (!isValidData(value)) {
+        throw new Error(`The ${resource} response was incomplete.`);
+      }
+
+      const cachedAt = new Date().toISOString();
+      await writeCache(key, { data: value, cachedAt });
+      return { data: value, cachedAt };
+    })();
+    activeRefreshes.set(key, { beforeFetch, promise: pendingRefresh });
+    pendingRefresh.then(
+      () => {
+        if (activeRefreshes.get(key)?.promise === pendingRefresh) {
+          activeRefreshes.delete(key);
+        }
+      },
+      () => {
+        if (activeRefreshes.get(key)?.promise === pendingRefresh) {
+          activeRefreshes.delete(key);
+        }
+      },
+    );
+    const refresh = pendingRefresh;
+    const fresh = await refresh;
+    if (!isValidData(fresh.data)) {
+      throw new Error(`The ${resource} response was incomplete.`);
+    }
+    return { ...fresh, data: fresh.data, source: 'network' };
   } catch (networkError) {
-    const cached = await readCache(key, isValidData);
     if (cached) {
       return { ...cached, source: 'cache' };
     }

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   ActivityIndicator,
@@ -204,35 +204,59 @@ function ActivityScreen() {
   const [failedOperations, setFailedOperations] = useState(0);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const hasLoadedRef = useRef(false);
   const isMutationInProgress = isSaving || deletingActivityId !== null;
 
   const loadData = useCallback(async (shouldSync = true) => {
-    setIsLoading(true);
+    setIsLoading(!hasLoadedRef.current);
     setLoadError(null);
     setShowingSavedData(false);
     setSyncNotice(null);
 
-    try {
-      if (shouldSync) {
-        setIsSyncing(true);
-        try {
-          await syncPendingActivityOperations();
-        } catch (error) {
+    let beforeNetwork: Promise<unknown> | undefined;
+    if (shouldSync) {
+      setIsSyncing(true);
+      beforeNetwork = syncPendingActivityOperations()
+        .catch(error => {
           setSyncNotice(
             `Could not sync yet: ${getErrorMessage(
               error,
               'Saved activity changes remain on this device.',
             )}`,
           );
-        } finally {
-          setIsSyncing(false);
-        }
-      }
+        })
+        .finally(() => setIsSyncing(false));
+    }
+
+    try {
       const [loadedFarms, loadedCrops, loadedActivities] = await Promise.all([
-        getFarms(),
-        getCrops(),
-        getActivities(),
+        getFarms({
+          beforeNetwork,
+          onCachedData: cached => {
+            setFarms(cached.data);
+            setShowingSavedData(true);
+          },
+        }),
+        getCrops({
+          beforeNetwork,
+          onCachedData: cached => {
+            setCrops(cached.data);
+            setShowingSavedData(true);
+          },
+        }),
+        getActivities({
+          beforeNetwork,
+          onCachedData: cached => {
+            hasLoadedRef.current = true;
+            setActivities(cached.data);
+            setPendingOperations(cached.pendingOperations);
+            setFailedOperations(cached.failedOperations);
+            setShowingSavedData(true);
+            setIsLoading(false);
+          },
+        }),
       ]);
+      hasLoadedRef.current = true;
       setFarms(loadedFarms.data);
       setCrops(loadedCrops.data);
       setActivities(loadedActivities.data);
@@ -415,10 +439,17 @@ function ActivityScreen() {
     );
   };
 
-  const farmNames = new Map(farms.map(farm => [farm.id, farm.farm_name]));
-  const cropNames = new Map(crops.map(crop => [crop.id, crop.crop_name]));
-  const cropsForSelectedFarm = crops.filter(
-    crop => crop.farm_id === formValues.farmId,
+  const farmNames = useMemo(
+    () => new Map(farms.map(farm => [farm.id, farm.farm_name])),
+    [farms],
+  );
+  const cropNames = useMemo(
+    () => new Map(crops.map(crop => [crop.id, crop.crop_name])),
+    [crops],
+  );
+  const cropsForSelectedFarm = useMemo(
+    () => crops.filter(crop => crop.farm_id === formValues.farmId),
+    [crops, formValues.farmId],
   );
 
   return (

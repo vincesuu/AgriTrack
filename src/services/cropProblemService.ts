@@ -49,6 +49,11 @@ export type CropProblemReadResult = {
   failedOperations: number;
 };
 
+export type CropProblemReadOptions = {
+  beforeNetwork?: Promise<unknown>;
+  onCachedData?: (result: CropProblemReadResult) => void | Promise<void>;
+};
+
 export type CropProblemMutationResult = {
   problem: CropProblemWithSyncStatus;
   source: 'network' | 'offline';
@@ -189,10 +194,13 @@ async function queueCreate(
   return { problem: { ...problem, syncStatus: 'pending' }, source: 'offline' };
 }
 
-export async function getCropProblems(): Promise<CropProblemReadResult> {
+export async function getCropProblems(
+  options: CropProblemReadOptions = {},
+): Promise<CropProblemReadResult> {
   const userId = await getLocalAuthenticatedUserId(
     'Please sign in again to manage crop problem reports.',
   );
+  const operationsPromise = getCropProblemQueue(userId);
   let remoteResult:
     | Awaited<ReturnType<typeof fetchResourceWithCache<CropProblem[]>>>
     | null = null;
@@ -203,6 +211,20 @@ export async function getCropProblems(): Promise<CropProblemReadResult> {
       userId,
       resource: CROP_PROBLEM_RESOURCE,
       isValidData: isCropProblemArray,
+      beforeFetch: options.beforeNetwork,
+      onCachedData: async cached => {
+        const operations = options.beforeNetwork
+          ? await getCropProblemQueue(userId)
+          : await operationsPromise;
+        await options.onCachedData?.({
+          data: mergeCropProblemQueue(cached.data, operations),
+          source: 'cache',
+          cachedAt: cached.cachedAt,
+          pendingOperations: operations.length,
+          failedOperations: operations.filter(item => item.state === 'failed')
+            .length,
+        });
+      },
       fetchFresh: async () => {
         const { data, error } = await supabase
           .from('crop_problems')
@@ -219,7 +241,7 @@ export async function getCropProblems(): Promise<CropProblemReadResult> {
     readError = error;
   }
 
-  const operations = await getCropProblemQueue(userId);
+  const operations = await operationsPromise;
   if (!remoteResult) {
     if (operations.length === 0) {
       throw readError;

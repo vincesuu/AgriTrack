@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   ActivityIndicator,
@@ -259,6 +259,7 @@ function CropsScreen() {
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const loadAttemptRef = useRef(0);
+  const hasLoadedRef = useRef(false);
   const readSourcesRef = useRef<CropReadSources>({
     farms: 'unavailable',
     crops: 'unavailable',
@@ -271,17 +272,16 @@ function CropsScreen() {
       farms: 'unavailable',
       crops: 'unavailable',
     };
-    setIsLoading(true);
+    setIsLoading(!hasLoadedRef.current);
     setLoadError(null);
     setShowingSavedData(false);
     setSyncNotice(null);
 
-    try {
-      if (shouldSync) {
-        setIsSyncing(true);
-        try {
-          await syncPendingCropOperations();
-        } catch (error) {
+    let beforeNetwork: Promise<unknown> | undefined;
+    if (shouldSync) {
+      setIsSyncing(true);
+      beforeNetwork = syncPendingCropOperations()
+        .catch(async error => {
           await logCropScreenError(
             'syncPendingCropOperations',
             error,
@@ -290,12 +290,24 @@ function CropsScreen() {
           setSyncNotice(
             'Could not sync yet. Saved crop changes remain on this device.',
           );
-        } finally {
-          setIsSyncing(false);
-        }
-      }
+        })
+        .finally(() => setIsSyncing(false));
+    }
+
+    try {
       const [loadedFarms, loadedCrops] = await Promise.all([
-        getFarms()
+        getFarms({
+          beforeNetwork,
+          onCachedData: cached => {
+            if (loadAttempt !== loadAttemptRef.current) {
+              return;
+            }
+            readSources.farms = 'cache';
+            readSourcesRef.current = readSources;
+            setFarms(cached.data);
+            setShowingSavedData(true);
+          },
+        })
           .then(result => {
             readSources.farms = result.source;
             return result;
@@ -303,7 +315,22 @@ function CropsScreen() {
           .catch(error => {
             throw new CropScreenOperationError('load:getFarms', error);
           }),
-        getCrops()
+        getCrops({
+          beforeNetwork,
+          onCachedData: cached => {
+            if (loadAttempt !== loadAttemptRef.current) {
+              return;
+            }
+            readSources.crops = 'cache';
+            readSourcesRef.current = readSources;
+            hasLoadedRef.current = true;
+            setCrops(cached.data);
+            setPendingOperations(cached.pendingOperations);
+            setFailedOperations(cached.failedOperations);
+            setShowingSavedData(true);
+            setIsLoading(false);
+          },
+        })
           .then(result => {
             readSources.crops = result.source;
             return result;
@@ -316,6 +343,7 @@ function CropsScreen() {
         return;
       }
       readSourcesRef.current = readSources;
+      hasLoadedRef.current = true;
       setFarms(loadedFarms.data);
       setCrops(loadedCrops.data);
       setLoadError(null);
@@ -341,7 +369,6 @@ function CropsScreen() {
       }
     } finally {
       if (loadAttempt === loadAttemptRef.current) {
-        setIsSyncing(false);
         setIsLoading(false);
       }
     }
@@ -510,7 +537,10 @@ function CropsScreen() {
     );
   };
 
-  const farmNames = new Map(farms.map(farm => [farm.id, farm.farm_name]));
+  const farmNames = useMemo(
+    () => new Map(farms.map(farm => [farm.id, farm.farm_name])),
+    [farms],
+  );
 
   return (
     <ScreenLayout
