@@ -58,6 +58,24 @@ npm run ios
 yarn ios
 ```
 
+### Google Maps for Android
+
+The Farm Map uses Google Maps on Android. Create a Google Maps Platform API key,
+enable **Maps SDK for Android** for its project, and restrict the key to the
+Android app (`com.agritrack`) and its signing certificate SHA-1 fingerprints.
+Use appropriate restrictions for both debug and release signing certificates.
+
+Add the key to the ignored `android/local.properties` file without removing its
+existing `sdk.dir` entry:
+
+```properties
+MAPS_API_KEY=your_google_maps_android_key
+```
+
+The Gradle build reads this local-only property and supplies it to the Android
+manifest. Do not put the key in source files or commit `local.properties`.
+Without a key, the app still builds, but Google Maps tiles will not render.
+
 If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
 
 This is one way to run your app — you can also build it directly from Android Studio or Xcode.

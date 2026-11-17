@@ -6,6 +6,7 @@ import {
   ChevronRight,
   CloudSun,
   CircleUserRound,
+  MapPin,
 } from 'lucide-react-native';
 import ScreenLayout from '../components/ScreenLayout';
 import FeatureIcon from '../components/FeatureIcon';
@@ -24,6 +25,12 @@ const destinations: Array<{
   description: string;
   icon: LucideIcon;
 }> = [
+  {
+    route: 'FarmMap',
+    title: 'Farm Map',
+    description: 'Explore farm locations across Bohol.',
+    icon: MapPin,
+  },
   {
     route: 'Weather',
     title: 'Weather',

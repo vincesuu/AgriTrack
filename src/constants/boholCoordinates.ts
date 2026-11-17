@@ -50,7 +50,7 @@ export const BOHOL_MUNICIPALITY_COORDINATES: Record<
   'San Isidro': { latitude: 9.760, longitude: 123.960 },
   'San Miguel': { latitude: 10.040, longitude: 124.330 },
   Sevilla: { latitude: 9.710, longitude: 124.050 },
-  'Sierra Bullones': { latitude: 9.810, longitude: 124.290 },
+  'Sierra Bullones': { latitude: 9.8077, longitude: 124.2915 },
   Sikatuna: { latitude: 9.690, longitude: 123.970 },
   Talibon: { latitude: 10.150, longitude: 124.330 },
   Trinidad: { latitude: 10.080, longitude: 124.340 },

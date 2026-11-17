@@ -6,6 +6,7 @@ import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import ProblemsScreen from '../screens/ProblemsScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import WeatherScreen from '../screens/WeatherScreen';
+import FarmMapScreen from '../screens/FarmMapScreen';
 import MoreScreen from '../screens/MoreScreen';
 import { colors, spacing, typography } from '../constants/theme';
 import type { MoreNavigatorParamList } from './types';
@@ -49,6 +50,11 @@ function MoreNavigator() {
         name="MoreHome"
         component={MoreScreen}
         options={{ headerShown: false }}
+      />
+      <MoreNavigatorTab.Screen
+        name="FarmMap"
+        component={FarmMapScreen}
+        options={{ headerShown: true, title: 'Farm Map' }}
       />
       <MoreNavigatorTab.Screen
         name="Weather"

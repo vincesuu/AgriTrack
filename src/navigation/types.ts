@@ -2,6 +2,7 @@ import type { NavigatorScreenParams } from '@react-navigation/native';
 
 export type MoreNavigatorParamList = {
   MoreHome: undefined;
+  FarmMap: undefined;
   Weather: undefined;
   Problems: undefined;
   Profile: undefined;

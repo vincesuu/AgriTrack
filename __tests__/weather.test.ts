@@ -1,41 +1,62 @@
 import { BOHOL_LOCATIONS } from '../src/constants/boholLocations';
 import { BOHOL_MUNICIPALITY_COORDINATES } from '../src/constants/boholCoordinates';
-import { getFarmWeather } from '../src/services/weatherService';
+import {
+  getFarmWeather,
+  getPhilippineDateString,
+} from '../src/services/weatherService';
 import { getWeatherConditionLabel } from '../src/utils/weather';
 
-const openMeteoResponse = {
-  current: {
-    temperature_2m: 29.4,
-    apparent_temperature: 34.1,
-    relative_humidity_2m: 78,
-    precipitation: 0.2,
-    weather_code: 2,
-    wind_speed_10m: 11.5,
-  },
-  daily: {
-    time: ['2026-10-04', '2026-10-05'],
-    weather_code: [2, 61],
-    temperature_2m_max: [31.2, 30.8],
-    temperature_2m_min: [25.1, 24.9],
-    precipitation_sum: [0, 3.4],
-    precipitation_probability_max: [null, 65],
-  },
-};
+function getForecastDates(): string[] {
+  const first = new Date(`${getPhilippineDateString()}T00:00:00Z`);
+  return Array.from({ length: 5 }, (_, index) => {
+    const date = new Date(first);
+    date.setUTCDate(date.getUTCDate() + index);
+    return date.toISOString().slice(0, 10);
+  });
+}
+
+function makeOpenMeteoResponse() {
+  const dates = getForecastDates();
+  return {
+    current: {
+      time: `${dates[0]}T10:00`,
+      temperature_2m: 29.4,
+      apparent_temperature: 34.1,
+      relative_humidity_2m: 78,
+      precipitation: 0.2,
+      weather_code: 2,
+      wind_speed_10m: 11.5,
+    },
+    daily: {
+      time: dates,
+      sunrise: dates.map(date => `${date}T05:30`),
+      sunset: dates.map(date => `${date}T17:30`),
+      weather_code: [2, 61, 80, 3, 95],
+      temperature_2m_max: [31, 31, 32, 30, 29],
+      temperature_2m_min: [25, 25, 26, 24, 24],
+      precipitation_probability_max: [null, 65, 50, 20, 70],
+      precipitation_sum: [0, 3.4, 2.1, 0, 8],
+      wind_speed_10m_max: [12, 18, 15, 11, 20],
+    },
+  };
+}
 
 afterEach(() => {
   jest.restoreAllMocks();
 });
 
-test('requests Open-Meteo in Philippine time and maps the forecast model', async () => {
+test('requests the Sierra Bullones forecast in Philippine time', async () => {
+  const openMeteoResponse = makeOpenMeteoResponse();
   const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
     ok: true,
     json: async () => openMeteoResponse,
   } as Response);
 
   await expect(
-    getFarmWeather({ latitude: 9.826, longitude: 124.2 }),
+    getFarmWeather({ latitude: 9.8077, longitude: 124.2915 }),
   ).resolves.toEqual({
     current: {
+      updatedAt: openMeteoResponse.current.time,
       temperature: 29.4,
       apparentTemperature: 34.1,
       relativeHumidity: 78,
@@ -45,38 +66,70 @@ test('requests Open-Meteo in Philippine time and maps the forecast model', async
     },
     daily: [
       {
-        date: '2026-10-04',
+        date: openMeteoResponse.daily.time[0],
+        sunrise: openMeteoResponse.daily.sunrise[0],
+        sunset: openMeteoResponse.daily.sunset[0],
         weatherCode: 2,
-        maximumTemperature: 31.2,
-        minimumTemperature: 25.1,
+        maximumTemperature: 31,
+        minimumTemperature: 25,
+        maximumWindSpeed: 12,
         precipitationSum: 0,
         precipitationProbabilityMaximum: null,
       },
       {
-        date: '2026-10-05',
+        date: openMeteoResponse.daily.time[1],
+        sunrise: openMeteoResponse.daily.sunrise[1],
+        sunset: openMeteoResponse.daily.sunset[1],
         weatherCode: 61,
-        maximumTemperature: 30.8,
-        minimumTemperature: 24.9,
+        maximumTemperature: 31,
+        minimumTemperature: 25,
+        maximumWindSpeed: 18,
         precipitationSum: 3.4,
         precipitationProbabilityMaximum: 65,
       },
+      ...[2, 3, 4].map(index => ({
+        date: openMeteoResponse.daily.time[index],
+        sunrise: openMeteoResponse.daily.sunrise[index],
+        sunset: openMeteoResponse.daily.sunset[index],
+        weatherCode: openMeteoResponse.daily.weather_code[index],
+        maximumTemperature: openMeteoResponse.daily.temperature_2m_max[index],
+        minimumTemperature: openMeteoResponse.daily.temperature_2m_min[index],
+        maximumWindSpeed: openMeteoResponse.daily.wind_speed_10m_max[index],
+        precipitationSum: openMeteoResponse.daily.precipitation_sum[index],
+        precipitationProbabilityMaximum:
+          openMeteoResponse.daily.precipitation_probability_max[index],
+      })),
     ],
   });
 
   const requestedUrl = String(fetchMock.mock.calls[0]?.[0]);
-  expect(requestedUrl).toContain('timezone=Asia%2FManila');
-  expect(requestedUrl).toContain('forecast_days=5');
-  expect(requestedUrl).toContain('weather_code');
+  const query = new URL(requestedUrl).searchParams;
+  expect(query.get('timezone')).toBe('Asia/Manila');
+  expect(query.get('forecast_days')).toBe('5');
+  expect(query.get('latitude')).toBe('9.8077');
+  expect(query.get('longitude')).toBe('124.2915');
+  expect(query.get('current')).toBe(
+    'temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m',
+  );
+  expect(query.get('temperature_unit')).toBe('celsius');
+  expect(query.get('wind_speed_unit')).toBe('kmh');
+  expect(query.get('daily')).toBe(
+    'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,sunrise,sunset',
+  );
+  expect((await getFarmWeather({ latitude: 9.8077, longitude: 124.2915 })).daily)
+    .toHaveLength(5);
 });
 
 test('rejects unsuccessful and malformed weather responses', async () => {
   jest.spyOn(globalThis, 'fetch').mockResolvedValue({
     ok: false,
+    status: 503,
+    statusText: 'Service Unavailable',
     json: async () => ({}),
   } as Response);
   await expect(
     getFarmWeather({ latitude: 9.826, longitude: 124.2 }),
-  ).rejects.toThrow('Weather service is temporarily unavailable.');
+  ).rejects.toThrow('Weather service returned HTTP 503 Service Unavailable.');
 
   jest.restoreAllMocks();
   jest.spyOn(globalThis, 'fetch').mockResolvedValue({
@@ -85,7 +138,57 @@ test('rejects unsuccessful and malformed weather responses', async () => {
   } as Response);
   await expect(
     getFarmWeather({ latitude: 9.826, longitude: 124.2 }),
-  ).rejects.toThrow('Weather data is incomplete.');
+  ).rejects.toThrow('Weather response field "current.time" is missing.');
+});
+
+test('rejects responses with fewer than five forecast days', async () => {
+  const payload = makeOpenMeteoResponse();
+  payload.daily.time.pop();
+  jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => payload,
+  } as Response);
+  await expect(
+    getFarmWeather({ latitude: 9.826, longitude: 124.2 }),
+  ).rejects.toThrow('Weather response contains fewer than five forecast days.');
+});
+
+test('accepts longer forecasts and returns exactly the first five days', async () => {
+  const payload = makeOpenMeteoResponse();
+  const extraDate = '2030-01-01';
+  payload.daily.time.push(extraDate);
+  payload.daily.sunrise.push(`${extraDate}T05:30`);
+  payload.daily.sunset.push(`${extraDate}T17:30`);
+  payload.daily.weather_code.push(0);
+  payload.daily.temperature_2m_max.push(30);
+  payload.daily.temperature_2m_min.push(24);
+  payload.daily.precipitation_probability_max.push(0);
+  payload.daily.precipitation_sum.push(0);
+  payload.daily.wind_speed_10m_max.push(10);
+  jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+    ok: true,
+    json: async () => payload,
+  } as Response);
+
+  const result = await getFarmWeather({ latitude: 9.826, longitude: 124.2 });
+  expect(result.daily).toHaveLength(5);
+  expect(result.daily.map(day => day.date)).toEqual(payload.daily.time.slice(0, 5));
+});
+
+test('reports network failures with the underlying reason', async () => {
+  jest
+    .spyOn(globalThis, 'fetch')
+    .mockRejectedValue(new TypeError('Network request failed'));
+  await expect(
+    getFarmWeather({ latitude: 9.826, longitude: 124.2 }),
+  ).rejects.toThrow('Network request failed: Network request failed.');
+});
+
+test('uses the Sierra Bullones municipality coordinates', () => {
+  expect(BOHOL_MUNICIPALITY_COORDINATES['Sierra Bullones']).toEqual({
+    latitude: 9.8077,
+    longitude: 124.2915,
+  });
 });
 
 test('provides approximate coordinates for every supported Bohol location', () => {
@@ -106,6 +209,7 @@ test.each([
   [45, 'Fog'],
   [53, 'Drizzle'],
   [65, 'Rain'],
+  [80, 'Showers'],
   [95, 'Thunderstorm'],
   [1234, 'Unknown conditions'],
 ])('maps weather code %i to %s', (code, condition) => {

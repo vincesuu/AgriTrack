@@ -117,21 +117,6 @@ async function enterRequiredFarmDetails(
   });
 }
 
-async function enterCoordinates(
-  renderer: ReactTestRenderer.ReactTestRenderer,
-  latitude: string,
-  longitude: string,
-): Promise<void> {
-  await ReactTestRenderer.act(async () => {
-    renderer.root
-      .findByProps({ accessibilityLabel: 'Latitude, optional' })
-      .props.onChangeText(latitude);
-    renderer.root
-      .findByProps({ accessibilityLabel: 'Longitude, optional' })
-      .props.onChangeText(longitude);
-  });
-}
-
 async function submitFarm(
   renderer: ReactTestRenderer.ReactTestRenderer,
   label = 'Save farm',
@@ -154,33 +139,7 @@ beforeEach(() => {
   jest.mocked(updateFarm).mockResolvedValue(mutationResult);
 });
 
-test.each([
-  ['', '124.200', 'Enter both latitude and longitude, or leave both blank.'],
-  ['9.826', '', 'Enter both latitude and longitude, or leave both blank.'],
-  ['north', '124.200', 'Latitude must be a number from -90 to 90.'],
-  ['91', '124.200', 'Latitude must be a number from -90 to 90.'],
-  ['-9', '124.200', 'Farm coordinates must be within Bohol.'],
-])(
-  'blocks invalid create submissions for coordinates %s, %s',
-  async (latitude, longitude, expectedError) => {
-    const renderer = await openCreateForm();
-    await enterRequiredFarmDetails(renderer);
-    await enterCoordinates(renderer, latitude, longitude);
-    await submitFarm(renderer);
-
-    expect(createFarm).not.toHaveBeenCalled();
-    expect(updateFarm).not.toHaveBeenCalled();
-    expect(
-      renderer.root
-        .findAll(node => node.props.accessibilityRole === 'alert')
-        .some(node => node.children.join('') === expectedError),
-    ).toBe(true);
-
-    await ReactTestRenderer.act(async () => renderer.unmount());
-  },
-);
-
-test('allows a create submission when both coordinates are blank', async () => {
+test('creates farms with null legacy coordinates', async () => {
   const renderer = await openCreateForm();
   await enterRequiredFarmDetails(renderer);
   await submitFarm(renderer);
@@ -191,39 +150,23 @@ test('allows a create submission when both coordinates are blank', async () => {
   await ReactTestRenderer.act(async () => renderer.unmount());
 });
 
-test('passes validated Bohol coordinates to the create operation', async () => {
-  const renderer = await openCreateForm();
-  await enterRequiredFarmDetails(renderer);
-  await enterCoordinates(renderer, '9.826', '124.200');
-  await submitFarm(renderer);
-
-  expect(createFarm).toHaveBeenCalledWith(
-    expect.objectContaining({ latitude: 9.826, longitude: 124.2 }),
-  );
-  await ReactTestRenderer.act(async () => renderer.unmount());
-});
-
-test('blocks invalid edit submissions before updateFarm is called', async () => {
+test('preserves existing farm coordinates when editing without coordinate inputs', async () => {
   const renderer = await openCreateForm([existingFarm]);
   await ReactTestRenderer.act(async () => {
     renderer.root
       .findByProps({ accessibilityLabel: 'Edit Rice Farm' })
       .props.onPress();
   });
-  await enterCoordinates(renderer, '', '124.200');
   await submitFarm(renderer, 'Save farm changes');
 
-  expect(updateFarm).not.toHaveBeenCalled();
+  expect(updateFarm).toHaveBeenCalledWith(
+    existingFarm.id,
+    expect.objectContaining({
+      latitude: existingFarm.latitude,
+      longitude: existingFarm.longitude,
+    }),
+    existingFarm,
+  );
   expect(createFarm).not.toHaveBeenCalled();
-  expect(
-    renderer.root
-      .findAll(node => node.props.accessibilityRole === 'alert')
-      .some(
-        node =>
-          node.children.join('') ===
-          'Enter both latitude and longitude, or leave both blank.',
-      ),
-  ).toBe(true);
-
   await ReactTestRenderer.act(async () => renderer.unmount());
 });

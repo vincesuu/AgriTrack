@@ -10,7 +10,6 @@ import {
   View,
 } from 'react-native';
 import {
-  Crosshair,
   LandPlot,
   MapPin,
   Plus,
@@ -42,15 +41,12 @@ import {
   getFarms,
   updateFarm,
 } from '../services/farmService';
-import { parseOptionalFarmCoordinates } from '../utils/coordinates';
 
 type FarmFormValues = {
   farmName: string;
   municipality: BoholLocation | null;
   areaHectares: string;
   primaryCrop: string;
-  latitude: string;
-  longitude: string;
 };
 
 const emptyForm: FarmFormValues = {
@@ -58,8 +54,6 @@ const emptyForm: FarmFormValues = {
   municipality: null,
   areaHectares: '',
   primaryCrop: '',
-  latitude: '',
-  longitude: '',
 };
 
 function getValidatedInput(values: FarmFormValues): CreateFarmInput {
@@ -84,18 +78,13 @@ function getValidatedInput(values: FarmFormValues): CreateFarmInput {
     throw new Error('Enter the primary crop.');
   }
 
-  const coordinates = parseOptionalFarmCoordinates(
-    values.latitude,
-    values.longitude,
-  );
-
   return {
     farm_name: farmName,
     municipality: values.municipality,
     area_hectares: areaHectares,
     primary_crop: primaryCrop,
-    latitude: coordinates?.latitude ?? null,
-    longitude: coordinates?.longitude ?? null,
+    latitude: null,
+    longitude: null,
   };
 }
 
@@ -224,8 +213,6 @@ function FarmsScreen() {
       municipality: farm.municipality,
       areaHectares: String(farm.area_hectares),
       primaryCrop: farm.primary_crop,
-      latitude: farm.latitude === null ? '' : String(farm.latitude),
-      longitude: farm.longitude === null ? '' : String(farm.longitude),
     });
     setEditingFarmId(farm.id);
     setFormError(null);
@@ -263,7 +250,15 @@ function FarmsScreen() {
         if (!farmToUpdate) {
           throw new Error('This farm is no longer available. Refresh and try again.');
         }
-        const result = await updateFarm(editingFarmId, input, farmToUpdate);
+        const result = await updateFarm(
+          editingFarmId,
+          {
+            ...input,
+            latitude: farmToUpdate.latitude,
+            longitude: farmToUpdate.longitude,
+          },
+          farmToUpdate,
+        );
         setFarms(current =>
           current.map(farm =>
             farm.id === result.farm.id ? result.farm : farm,
@@ -487,50 +482,6 @@ function FarmsScreen() {
               style={styles.input}
               value={formValues.primaryCrop}
             />
-          </View>
-
-          <View style={styles.coordinatesPanel}>
-            <View style={styles.coordinatesHeading}>
-              <View style={styles.coordinatesIcon}>
-                <Crosshair color={colors.sageDark} size={17} strokeWidth={2} />
-              </View>
-              <View style={styles.coordinatesHeadingText}>
-                <Text style={styles.coordinatesTitle}>Precise location</Text>
-                <Text style={styles.coordinatesHint}>
-                  Optional · helps improve local weather accuracy
-                </Text>
-              </View>
-            </View>
-            <View style={styles.coordinateRow}>
-              <View style={styles.coordinateField}>
-                <Text style={styles.coordinateLabel}>Latitude</Text>
-                <TextInput
-                  accessibilityLabel="Latitude, optional"
-                  editable={!isSaving}
-                  keyboardType="numbers-and-punctuation"
-                  onChangeText={value => updateFormValue('latitude', value)}
-                  placeholder="-90 to 90"
-                  placeholderTextColor={colors.textMuted}
-                  returnKeyType="next"
-                  style={[styles.input, styles.coordinateInput]}
-                  value={formValues.latitude}
-                />
-              </View>
-              <View style={styles.coordinateField}>
-                <Text style={styles.coordinateLabel}>Longitude</Text>
-                <TextInput
-                  accessibilityLabel="Longitude, optional"
-                  editable={!isSaving}
-                  keyboardType="numbers-and-punctuation"
-                  onChangeText={value => updateFormValue('longitude', value)}
-                  placeholder="-180 to 180"
-                  placeholderTextColor={colors.textMuted}
-                  returnKeyType="done"
-                  style={[styles.input, styles.coordinateInput]}
-                  value={formValues.longitude}
-                />
-              </View>
-            </View>
           </View>
 
           {formError ? (
@@ -797,66 +748,6 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: typography.small,
     fontWeight: '700',
-  },
-  coordinatesPanel: {
-    marginTop: spacing.xs,
-    marginBottom: spacing.sm,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    backgroundColor: '#F7F9F5',
-  },
-  coordinatesHeading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  coordinatesIcon: {
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.md,
-    backgroundColor: colors.primarySoft,
-  },
-  coordinatesHeadingText: {
-    flex: 1,
-  },
-  coordinatesTitle: {
-    color: colors.text,
-    fontSize: typography.small,
-    fontWeight: '700',
-  },
-  coordinatesHint: {
-    marginTop: 2,
-    color: colors.textMuted,
-    fontSize: typography.caption,
-    lineHeight: 17,
-  },
-  coordinateRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  coordinateField: {
-    flex: 1,
-    minWidth: 110,
-  },
-  coordinateLabel: {
-    marginBottom: spacing.xs,
-    color: colors.textMuted,
-    fontSize: typography.caption,
-    fontWeight: '600',
-  },
-  coordinateInput: {
-    minHeight: 46,
-    marginBottom: 0,
-    paddingHorizontal: spacing.sm,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    fontSize: typography.caption,
   },
   saveButton: {
     minHeight: 52,
