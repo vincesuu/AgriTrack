@@ -2,6 +2,7 @@ import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import CropsScreen from '../src/screens/CropsScreen';
+import { syncPendingOperations } from '../src/services/offlineSyncService';
 import { supabase } from '../src/services/supabase';
 import type { Crop } from '../src/types/crop';
 import type { FarmRecord } from '../src/types/farm';
@@ -13,7 +14,7 @@ jest.mock('@react-navigation/native', () => ({
 }));
 
 jest.mock('../src/services/offlineSyncService', () => ({
-  syncPendingCropOperations: jest.fn().mockResolvedValue({
+  syncPendingOperations: jest.fn().mockResolvedValue({
     synced: 0,
     pending: 0,
     failed: 0,
@@ -26,6 +27,10 @@ jest.mock('../src/services/supabase', () => ({
     from: jest.fn(),
   },
 }));
+
+beforeEach(() => {
+  jest.clearAllMocks();
+});
 
 const farm: FarmRecord = {
   id: '0ddf88d8-9d25-45c4-b48a-41f0a48b76c0',
@@ -132,4 +137,48 @@ it('loads cached farms and crops without a false sign-in error during simultaneo
       children: 'Please sign in again to manage crops.',
     }),
   ).toHaveLength(0);
+
+  await act(async () => {
+    renderer!.unmount();
+  });
+});
+
+it('shows cached crops while focus sync and the remote refresh are still pending', async () => {
+  await AsyncStorage.clear();
+  await AsyncStorage.setItem(
+    'agritrack:user-a:farms',
+    JSON.stringify({ data: [farm], cachedAt: '2026-10-01T00:00:00.000Z' }),
+  );
+  await AsyncStorage.setItem(
+    'agritrack:user-a:crops',
+    JSON.stringify({ data: [crop], cachedAt: '2026-10-01T00:00:00.000Z' }),
+  );
+  jest.mocked(syncPendingOperations).mockReturnValue(
+    new Promise(() => undefined),
+  );
+  jest.mocked(supabase.auth.getSession).mockResolvedValue({
+    data: {
+      session: {
+        user: { id: 'user-a' },
+        access_token: 'persisted-access-token',
+      },
+    },
+    error: null,
+  } as never);
+
+  let renderer: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = ReactTestRenderer.create(<CropsScreen />);
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+  });
+
+  expect(renderer!.root.findByProps({ children: 'Rice' })).toBeTruthy();
+  expect(
+    renderer!.root.findAllByProps({ children: 'Loading crops…' }),
+  ).toHaveLength(0);
+  expect(supabase.from).not.toHaveBeenCalled();
+
+  await act(async () => {
+    renderer!.unmount();
+  });
 });

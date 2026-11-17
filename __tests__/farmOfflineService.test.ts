@@ -140,6 +140,41 @@ it('queues a farm when Supabase returns the Android fetch error in its response'
   await expect(getFarmQueue('user-a')).resolves.toEqual(queued);
 });
 
+it('merges queue changes made during sync into the final farm refresh result', async () => {
+  await AsyncStorage.setItem(
+    'agritrack:user-a:farms',
+    JSON.stringify({ data: [], cachedAt: '2026-10-01T00:00:00.000Z' }),
+  );
+  setQueryResult({ data: [], error: null });
+  let finishSync!: () => void;
+  const beforeNetwork = new Promise<void>(resolve => {
+    finishSync = resolve;
+  });
+  const onCachedData = jest.fn();
+  const resultPromise = getFarms({ beforeNetwork, onCachedData });
+
+  await new Promise<void>(resolve => setTimeout(resolve, 0));
+  expect(onCachedData).toHaveBeenCalledWith(
+    expect.objectContaining({ data: [], source: 'cache' }),
+  );
+  expect(query.order).not.toHaveBeenCalled();
+
+  const queuedFarm = createLocalFarm('user-a', farmInput);
+  await enqueueFarmCreate('user-a', queuedFarm);
+  finishSync();
+
+  await expect(resultPromise).resolves.toMatchObject({
+    data: [
+      expect.objectContaining({
+        id: queuedFarm.id,
+        farm_name: queuedFarm.farm_name,
+        syncStatus: 'pending',
+      }),
+    ],
+    pendingOperations: 1,
+  });
+});
+
 it('does not queue a server-rejected create', async () => {
   setQueryResult({
     data: null,

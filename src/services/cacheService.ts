@@ -18,6 +18,7 @@ type FetchResourceOptions<T> = {
   isValidData: (value: unknown) => value is T;
   beforeFetch?: Promise<unknown>;
   onCachedData?: (data: ResourceData<T>) => void | Promise<void>;
+  onCacheMiss?: () => void | Promise<void>;
 };
 
 type FreshResourceData = {
@@ -31,9 +32,33 @@ type ActiveRefresh = {
 };
 
 const activeRefreshes = new Map<string, ActiveRefresh>();
+const activeCacheReads = new Map<string, Promise<string | null>>();
 
 export function getResourceCacheKey(userId: string, resource: string): string {
   return `agritrack:${encodeURIComponent(userId)}:${resource}`;
+}
+
+function readSerializedCache(key: string): Promise<string | null> {
+  const activeRead = activeCacheReads.get(key);
+  if (activeRead) {
+    return activeRead;
+  }
+
+  const pendingRead = AsyncStorage.getItem(key);
+  activeCacheReads.set(key, pendingRead);
+  pendingRead.then(
+    () => {
+      if (activeCacheReads.get(key) === pendingRead) {
+        activeCacheReads.delete(key);
+      }
+    },
+    () => {
+      if (activeCacheReads.get(key) === pendingRead) {
+        activeCacheReads.delete(key);
+      }
+    },
+  );
+  return pendingRead;
 }
 
 async function readCache<T>(
@@ -42,7 +67,7 @@ async function readCache<T>(
 ): Promise<CacheEnvelope<T> | null> {
   let serialized: string | null;
   try {
-    serialized = await AsyncStorage.getItem(key);
+    serialized = await readSerializedCache(key);
   } catch (error) {
     console.warn('Unable to read saved AgriTrack data.', error);
     return null;
@@ -81,10 +106,13 @@ async function writeCache<T>(
   key: string,
   envelope: CacheEnvelope<T>,
 ): Promise<void> {
+  activeCacheReads.delete(key);
   try {
     await AsyncStorage.setItem(key, JSON.stringify(envelope));
   } catch (error) {
     console.warn('Unable to save AgriTrack data for offline viewing.', error);
+  } finally {
+    activeCacheReads.delete(key);
   }
 }
 
@@ -171,11 +199,14 @@ export async function fetchResourceWithCache<T>({
   isValidData,
   beforeFetch,
   onCachedData,
+  onCacheMiss,
 }: FetchResourceOptions<T>): Promise<ResourceData<T>> {
   const key = getResourceCacheKey(userId, resource);
   const cached = await readCache(key, isValidData);
   if (cached) {
     await onCachedData?.({ ...cached, source: 'cache' });
+  } else {
+    await onCacheMiss?.();
   }
 
   await beforeFetch;

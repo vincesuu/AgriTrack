@@ -28,7 +28,7 @@ jest.mock('../src/services/farmService', () => ({
 }));
 
 jest.mock('../src/services/offlineSyncService', () => ({
-  syncPendingFarmOperations: jest.fn().mockResolvedValue({
+  syncPendingOperations: jest.fn().mockResolvedValue({
     synced: 0,
     pending: 0,
     failed: 0,

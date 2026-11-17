@@ -159,47 +159,99 @@ function HomeScreen() {
     setShowingSavedData(false);
     setPartialDataWarning(false);
     let hasCachedData = false;
+    let hasUsableData = false;
 
     try {
       const [farmsResult, cropsResult, activitiesResult] =
         await Promise.allSettled([
-        getFarms({
-          onCachedData: cached => {
-            hasCachedData = true;
+          getFarms({
+            onCachedData: cached => {
+              hasCachedData = true;
+              hasUsableData = true;
+              if (isActive()) {
+                hasLoadedRef.current = true;
+                setDashboard(current => ({ ...current, farms: cached.data }));
+                setShowingSavedData(true);
+                setPartialDataWarning(true);
+                setIsLoading(false);
+              }
+            },
+          }).then(result => {
+            hasCachedData =
+              hasCachedData || result.source === 'cache';
+            hasUsableData = true;
             if (isActive()) {
               hasLoadedRef.current = true;
-              setDashboard(current => ({ ...current, farms: cached.data }));
-              setShowingSavedData(true);
+              setDashboard(current => ({ ...current, farms: result.data }));
+              setShowingSavedData(
+                current => current || result.source === 'cache',
+              );
+              setPartialDataWarning(true);
               setIsLoading(false);
             }
-          },
-        }),
-        getCrops({
-          onCachedData: cached => {
-            hasCachedData = true;
+            return result;
+          }),
+          getCrops({
+            onCachedData: cached => {
+              hasCachedData = true;
+              hasUsableData = true;
+              if (isActive()) {
+                hasLoadedRef.current = true;
+                setDashboard(current => ({ ...current, crops: cached.data }));
+                setShowingSavedData(true);
+                setPartialDataWarning(true);
+                setIsLoading(false);
+              }
+            },
+          }).then(result => {
+            hasCachedData =
+              hasCachedData || result.source === 'cache';
+            hasUsableData = true;
             if (isActive()) {
               hasLoadedRef.current = true;
-              setDashboard(current => ({ ...current, crops: cached.data }));
-              setShowingSavedData(true);
+              setDashboard(current => ({ ...current, crops: result.data }));
+              setShowingSavedData(
+                current => current || result.source === 'cache',
+              );
+              setPartialDataWarning(true);
               setIsLoading(false);
             }
-          },
-        }),
-        getActivities({
-          onCachedData: cached => {
-            hasCachedData = true;
+            return result;
+          }),
+          getActivities({
+            onCachedData: cached => {
+              hasCachedData = true;
+              hasUsableData = true;
+              if (isActive()) {
+                hasLoadedRef.current = true;
+                setDashboard(current => ({
+                  ...current,
+                  activities: cached.data,
+                }));
+                setShowingSavedData(true);
+                setPartialDataWarning(true);
+                setIsLoading(false);
+              }
+            },
+          }).then(result => {
+            hasCachedData =
+              hasCachedData || result.source === 'cache';
+            hasUsableData = true;
             if (isActive()) {
               hasLoadedRef.current = true;
               setDashboard(current => ({
                 ...current,
-                activities: cached.data,
+                activities: result.data,
               }));
-              setShowingSavedData(true);
+              setShowingSavedData(
+                current => current || result.source === 'cache',
+              );
+              setPartialDataWarning(true);
               setIsLoading(false);
             }
-          },
-        }),
-      ]);
+            return result;
+          }),
+        ]);
       if (farmsResult.status === 'rejected') {
         throw farmsResult.reason;
       }
@@ -226,7 +278,7 @@ function HomeScreen() {
       }
     } catch {
       if (isActive()) {
-        if (hasCachedData) {
+        if (hasCachedData || hasUsableData || hasLoadedRef.current) {
           setPartialDataWarning(true);
         } else {
           setLoadError(
@@ -263,15 +315,29 @@ function HomeScreen() {
   );
   const today = getLocalToday();
   const cropSummary = useMemo(
-    () => ({
-      planned: dashboard.crops.filter(crop => crop.status === 'Planned').length,
-      growing: dashboard.crops.filter(crop => crop.status === 'Growing').length,
-      ready: dashboard.crops.filter(crop => crop.status === 'Ready for Harvest')
-        .length,
-      harvestAttention: dashboard.crops.filter(crop =>
-        isHarvestAttention(crop, today),
-      ),
-    }),
+    () => {
+      const summary = {
+        planned: 0,
+        growing: 0,
+        ready: 0,
+        harvestAttention: [] as Array<
+          Crop & { expected_harvest_date: string }
+        >,
+      };
+      for (const crop of dashboard.crops) {
+        if (crop.status === 'Planned') {
+          summary.planned += 1;
+        } else if (crop.status === 'Growing') {
+          summary.growing += 1;
+        } else if (crop.status === 'Ready for Harvest') {
+          summary.ready += 1;
+        }
+        if (isHarvestAttention(crop, today)) {
+          summary.harvestAttention.push(crop);
+        }
+      }
+      return summary;
+    },
     [dashboard.crops, today],
   );
 
@@ -285,7 +351,7 @@ function HomeScreen() {
         visible={showingSavedData || partialDataWarning}
         message={
           partialDataWarning
-            ? 'Crop or activity counts may be incomplete until they can be refreshed.'
+            ? 'Some farm, crop, or activity counts may be incomplete until they can be refreshed.'
             : undefined
         }
       />

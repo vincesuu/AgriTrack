@@ -35,7 +35,7 @@ import {
   getCrops,
   updateCrop,
 } from '../services/cropService';
-import { syncPendingCropOperations } from '../services/offlineSyncService';
+import { syncPendingOperations } from '../services/offlineSyncService';
 import type { Crop, CropStatus, CreateCropInput } from '../types/crop';
 import type { CropWithSyncStatus } from '../services/offlineQueueService';
 import { supabase } from '../services/supabase';
@@ -272,6 +272,7 @@ function CropsScreen() {
       farms: 'unavailable',
       crops: 'unavailable',
     };
+    let showedCachedCrops = false;
     setIsLoading(!hasLoadedRef.current);
     setLoadError(null);
     setShowingSavedData(false);
@@ -280,18 +281,27 @@ function CropsScreen() {
     let beforeNetwork: Promise<unknown> | undefined;
     if (shouldSync) {
       setIsSyncing(true);
-      beforeNetwork = syncPendingCropOperations()
+      beforeNetwork = syncPendingOperations()
         .catch(async error => {
+          if (loadAttempt !== loadAttemptRef.current) {
+            return;
+          }
           await logCropScreenError(
-            'syncPendingCropOperations',
+            'syncPendingOperations',
             error,
             readSourcesRef.current,
           );
-          setSyncNotice(
-            'Could not sync yet. Saved crop changes remain on this device.',
-          );
+          if (loadAttempt === loadAttemptRef.current) {
+            setSyncNotice(
+              'Could not sync yet. Saved crop changes remain on this device.',
+            );
+          }
         })
-        .finally(() => setIsSyncing(false));
+        .finally(() => {
+          if (loadAttempt === loadAttemptRef.current) {
+            setIsSyncing(false);
+          }
+        });
     }
 
     try {
@@ -323,6 +333,7 @@ function CropsScreen() {
             }
             readSources.crops = 'cache';
             readSourcesRef.current = readSources;
+            showedCachedCrops = true;
             hasLoadedRef.current = true;
             setCrops(cached.data);
             setPendingOperations(cached.pendingOperations);
@@ -365,7 +376,14 @@ function CropsScreen() {
         readSources,
       );
       if (loadAttempt === loadAttemptRef.current) {
-        setLoadError(getErrorMessage(error, 'Could not load crops and farms.'));
+        if (showedCachedCrops || hasLoadedRef.current) {
+          setShowingSavedData(true);
+          setSyncNotice('Could not refresh crops. Showing saved crop data.');
+        } else {
+          setLoadError(
+            getErrorMessage(error, 'Could not load crops and farms.'),
+          );
+        }
       }
     } finally {
       if (loadAttempt === loadAttemptRef.current) {
@@ -377,6 +395,9 @@ function CropsScreen() {
   useFocusEffect(
     useCallback(() => {
       loadData();
+      return () => {
+        loadAttemptRef.current += 1;
+      };
     }, [loadData]),
   );
 

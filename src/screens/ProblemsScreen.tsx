@@ -45,7 +45,7 @@ import {
   getCropProblems,
   updateCropProblem,
 } from '../services/cropProblemService';
-import { syncPendingCropProblemOperations } from '../services/offlineSyncService';
+import { syncPendingOperations } from '../services/offlineSyncService';
 import type { CropProblemWithSyncStatus } from '../services/offlineQueueService';
 import type { Crop } from '../types/crop';
 import type { FarmRecord } from '../types/farm';
@@ -233,6 +233,7 @@ function ProblemsScreen() {
     isActive: () => boolean = () => true,
     shouldSync = true,
   ) => {
+    let showedCachedProblems = false;
     setIsLoading(!hasLoadedRef.current);
     setLoadError(null);
     setShowingSavedData(false);
@@ -240,16 +241,22 @@ function ProblemsScreen() {
     let beforeNetwork: Promise<unknown> | undefined;
     if (shouldSync) {
       setIsSyncing(true);
-      beforeNetwork = syncPendingCropProblemOperations()
+      beforeNetwork = syncPendingOperations()
         .catch(error => {
-          setSyncNotice(
-            `Could not sync yet: ${getErrorMessage(
-              error,
-              'Saved crop problem changes remain on this device.',
-            )}`,
-          );
+          if (isActive()) {
+            setSyncNotice(
+              `Could not sync yet: ${getErrorMessage(
+                error,
+                'Saved crop problem changes remain on this device.',
+              )}`,
+            );
+          }
         })
-        .finally(() => setIsSyncing(false));
+        .finally(() => {
+          if (isActive()) {
+            setIsSyncing(false);
+          }
+        });
     }
 
     try {
@@ -276,6 +283,7 @@ function ProblemsScreen() {
           beforeNetwork,
           onCachedData: cached => {
             if (isActive()) {
+              showedCachedProblems = true;
               hasLoadedRef.current = true;
               setProblems(sortProblems(cached.data));
               setPendingOperations(cached.pendingOperations);
@@ -301,12 +309,19 @@ function ProblemsScreen() {
       }
     } catch (error) {
       if (isActive()) {
-        setLoadError(
-          getErrorMessage(
-            error,
-            'Could not load crop problem reports. Check your connection and try again.',
-          ),
-        );
+        if (showedCachedProblems || hasLoadedRef.current) {
+          setShowingSavedData(true);
+          setSyncNotice(
+            'Could not refresh crop problems. Showing saved reports.',
+          );
+        } else {
+          setLoadError(
+            getErrorMessage(
+              error,
+              'Could not load crop problem reports. Check your connection and try again.',
+            ),
+          );
+        }
       }
     } finally {
       if (isActive()) {
@@ -487,8 +502,12 @@ function ProblemsScreen() {
   const cropsForSelectedFarm = crops.filter(
     crop => crop.farm_id === formValues.farmId,
   );
-  const visibleProblems = problems.filter(
-    problem => statusFilter === 'All' || problem.status === statusFilter,
+  const visibleProblems = useMemo(
+    () =>
+      problems.filter(
+        problem => statusFilter === 'All' || problem.status === statusFilter,
+      ),
+    [problems, statusFilter],
   );
   const statusCounts = {
     All: problems.length,

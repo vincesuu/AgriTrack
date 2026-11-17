@@ -1,6 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../src/services/supabase';
-import { createLocalFarm, enqueueFarmCreate, getOfflineQueue, getCropQueue } from '../src/services/offlineQueueService';
+import {
+  createLocalFarm,
+  enqueueFarmCreate,
+  enqueueCropCreate,
+  getOfflineQueue,
+  getCropQueue,
+} from '../src/services/offlineQueueService';
 import { createCrop, deleteCrop, getCrops, updateCrop } from '../src/services/cropService';
 import type { Crop } from '../src/types/crop';
 import type { FarmRecord } from '../src/types/farm';
@@ -142,6 +148,34 @@ it('persists an offline Crop create and exposes its pending-sync record after qu
     expect.objectContaining({ id: created.crop.id, syncStatus: 'pending' }),
   ]);
   expect(await getCropQueue('user-a')).toEqual(persistedQueue);
+});
+
+it('shows a queued Crop before waiting for sync when its resource cache is missing', async () => {
+  await setFarmCache();
+  await enqueueCropCreate('user-a', crop);
+
+  let finishSync!: () => void;
+  const beforeNetwork = new Promise<void>(resolve => {
+    finishSync = resolve;
+  });
+  const onCachedData = jest.fn();
+  const readPromise = getCrops({ beforeNetwork, onCachedData });
+
+  await new Promise<void>(resolve => setTimeout(resolve, 0));
+  expect(onCachedData).toHaveBeenCalledWith(
+    expect.objectContaining({
+      data: [expect.objectContaining({ id: crop.id, syncStatus: 'pending' })],
+      source: 'cache',
+      cachedAt: null,
+    }),
+  );
+  expect(cropQuery.order).not.toHaveBeenCalled();
+
+  finishSync();
+  const result = await readPromise;
+  expect(result.data).toEqual([
+    expect.objectContaining({ id: crop.id, syncStatus: 'pending' }),
+  ]);
 });
 
 it('queues an offline Crop update and immediately returns updated fields', async () => {

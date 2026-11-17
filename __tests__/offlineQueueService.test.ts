@@ -142,6 +142,22 @@ it('merges queued Activity updates, marks sync state, and hides queued deletes',
   );
 });
 
+it('shares a pending storage read across queue entity selectors', async () => {
+  const getItemSpy = jest.spyOn(AsyncStorage, 'getItem');
+
+  const [farmQueue, cropQueue, activityQueue] = await Promise.all([
+    getFarmQueue('user-a'),
+    getCropQueue('user-a'),
+    getActivityQueue('user-a'),
+  ]);
+
+  expect(farmQueue).toEqual([]);
+  expect(cropQueue).toEqual([]);
+  expect(activityQueue).toEqual([]);
+  expect(getItemSpy).toHaveBeenCalledTimes(1);
+  getItemSpy.mockRestore();
+});
+
 it('persists Crop Problem operations and compacts create/update/delete changes', async () => {
   await enqueueCropProblemCreate('user-a', cropProblem);
   await enqueueCropProblemUpdate('user-a', {

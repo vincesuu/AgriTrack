@@ -135,6 +135,8 @@ function queueKey(userId: string): string {
   return `agritrack:${encodeURIComponent(userId)}:offlineQueue`;
 }
 
+const activeQueueReads = new Map<string, Promise<OfflineQueueOperation[]>>();
+
 function isFarmSyncState(value: unknown): value is SyncState {
   return value === 'pending' || value === 'syncing' || value === 'failed';
 }
@@ -217,7 +219,9 @@ function isQueueOperation(
   return operation.operation === 'delete';
 }
 
-async function readQueue(userId: string): Promise<OfflineQueueOperation[]> {
+async function readQueueFromStorage(
+  userId: string,
+): Promise<OfflineQueueOperation[]> {
   let serialized: string | null;
   try {
     serialized = await AsyncStorage.getItem(queueKey(userId));
@@ -254,16 +258,43 @@ async function readQueue(userId: string): Promise<OfflineQueueOperation[]> {
   );
 }
 
+function readQueue(userId: string): Promise<OfflineQueueOperation[]> {
+  const key = queueKey(userId);
+  const activeRead = activeQueueReads.get(key);
+  if (activeRead) {
+    return activeRead;
+  }
+
+  const pendingRead = readQueueFromStorage(userId);
+  activeQueueReads.set(key, pendingRead);
+  pendingRead.then(
+    () => {
+      if (activeQueueReads.get(key) === pendingRead) {
+        activeQueueReads.delete(key);
+      }
+    },
+    () => {
+      if (activeQueueReads.get(key) === pendingRead) {
+        activeQueueReads.delete(key);
+      }
+    },
+  );
+  return pendingRead;
+}
+
 async function writeQueue(
   userId: string,
   operations: OfflineQueueOperation[],
 ): Promise<void> {
+  const key = queueKey(userId);
+  activeQueueReads.delete(key);
   try {
     if (operations.length === 0) {
-      await AsyncStorage.removeItem(queueKey(userId));
+      await AsyncStorage.removeItem(key);
     } else {
-      await AsyncStorage.setItem(queueKey(userId), JSON.stringify(operations));
+      await AsyncStorage.setItem(key, JSON.stringify(operations));
     }
+    activeQueueReads.delete(key);
   } catch (error) {
     throw new Error('Could not save changes on this device.', {
       cause: error,

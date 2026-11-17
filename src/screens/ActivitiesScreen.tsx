@@ -46,7 +46,7 @@ import {
   getActivityQueueSummary,
   updateActivity,
 } from '../services/activityService';
-import { syncPendingActivityOperations } from '../services/offlineSyncService';
+import { syncPendingOperations } from '../services/offlineSyncService';
 import type {
   ActivityType,
   CreateActivityInput,
@@ -205,9 +205,13 @@ function ActivityScreen() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const hasLoadedRef = useRef(false);
+  const loadAttemptRef = useRef(0);
   const isMutationInProgress = isSaving || deletingActivityId !== null;
 
   const loadData = useCallback(async (shouldSync = true) => {
+    const loadAttempt = ++loadAttemptRef.current;
+    const isCurrent = () => loadAttempt === loadAttemptRef.current;
+    let showedCachedActivities = false;
     setIsLoading(!hasLoadedRef.current);
     setLoadError(null);
     setShowingSavedData(false);
@@ -216,16 +220,22 @@ function ActivityScreen() {
     let beforeNetwork: Promise<unknown> | undefined;
     if (shouldSync) {
       setIsSyncing(true);
-      beforeNetwork = syncPendingActivityOperations()
+      beforeNetwork = syncPendingOperations()
         .catch(error => {
-          setSyncNotice(
-            `Could not sync yet: ${getErrorMessage(
-              error,
-              'Saved activity changes remain on this device.',
-            )}`,
-          );
+          if (isCurrent()) {
+            setSyncNotice(
+              `Could not sync yet: ${getErrorMessage(
+                error,
+                'Saved activity changes remain on this device.',
+              )}`,
+            );
+          }
         })
-        .finally(() => setIsSyncing(false));
+        .finally(() => {
+          if (isCurrent()) {
+            setIsSyncing(false);
+          }
+        });
     }
 
     try {
@@ -233,6 +243,9 @@ function ActivityScreen() {
         getFarms({
           beforeNetwork,
           onCachedData: cached => {
+            if (!isCurrent()) {
+              return;
+            }
             setFarms(cached.data);
             setShowingSavedData(true);
           },
@@ -240,6 +253,9 @@ function ActivityScreen() {
         getCrops({
           beforeNetwork,
           onCachedData: cached => {
+            if (!isCurrent()) {
+              return;
+            }
             setCrops(cached.data);
             setShowingSavedData(true);
           },
@@ -247,6 +263,10 @@ function ActivityScreen() {
         getActivities({
           beforeNetwork,
           onCachedData: cached => {
+            if (!isCurrent()) {
+              return;
+            }
+            showedCachedActivities = true;
             hasLoadedRef.current = true;
             setActivities(cached.data);
             setPendingOperations(cached.pendingOperations);
@@ -256,6 +276,9 @@ function ActivityScreen() {
           },
         }),
       ]);
+      if (!isCurrent()) {
+        return;
+      }
       hasLoadedRef.current = true;
       setFarms(loadedFarms.data);
       setCrops(loadedCrops.data);
@@ -268,15 +291,32 @@ function ActivityScreen() {
           loadedActivities.source === 'cache',
       );
     } catch (error) {
-      setLoadError(getErrorMessage(error, 'Could not load farm activities.'));
+      if (!isCurrent()) {
+        return;
+      }
+      if (showedCachedActivities || hasLoadedRef.current) {
+        setShowingSavedData(true);
+        setSyncNotice(
+          'Could not refresh activities. Showing saved activity data.',
+        );
+      } else {
+        setLoadError(
+          getErrorMessage(error, 'Could not load farm activities.'),
+        );
+      }
     } finally {
-      setIsLoading(false);
+      if (isCurrent()) {
+        setIsLoading(false);
+      }
     }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
       loadData();
+      return () => {
+        loadAttemptRef.current += 1;
+      };
     }, [loadData]),
   );
 

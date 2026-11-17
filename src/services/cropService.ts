@@ -121,9 +121,7 @@ export async function getCrops(
       isValidData: isCropArray,
       beforeFetch: options.beforeNetwork,
       onCachedData: async cached => {
-        const operations = options.beforeNetwork
-          ? await getCropQueue(userId)
-          : await operationsPromise;
+        const operations = await operationsPromise;
         await options.onCachedData?.({
           data: mergeCropQueue(cached.data, operations),
           source: 'cache',
@@ -132,6 +130,20 @@ export async function getCrops(
           failedOperations: operations.filter(item => item.state === 'failed')
             .length,
         });
+      },
+      onCacheMiss: async () => {
+        const operations = await operationsPromise;
+        const data = mergeCropQueue([], operations);
+        if (data.length > 0) {
+          await options.onCachedData?.({
+            data,
+            source: 'cache',
+            cachedAt: null,
+            pendingOperations: operations.length,
+            failedOperations: operations.filter(item => item.state === 'failed')
+              .length,
+          });
+        }
       },
       fetchFresh: async () => {
         const { data, error } = await supabase
@@ -148,7 +160,9 @@ export async function getCrops(
     readError = error;
   }
 
-  const operations = await operationsPromise;
+  const operations = options.beforeNetwork
+    ? await getCropQueue(userId)
+    : await operationsPromise;
   if (!remoteResult) {
     if (operations.length === 0) {
       throw readError;

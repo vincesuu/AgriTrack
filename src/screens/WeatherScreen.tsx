@@ -46,7 +46,9 @@ type WeatherLocation = {
   accuracyLabel: string;
 };
 
-function resolveWeatherLocation(farm: FarmRecord): WeatherLocation | null {
+function resolveWeatherLocation(
+  farm: Pick<FarmRecord, 'latitude' | 'longitude' | 'municipality'>,
+): WeatherLocation | null {
   const { latitude, longitude } = farm;
   if (
     typeof latitude === 'number' &&
@@ -181,23 +183,35 @@ function WeatherScreen() {
     () => farms.find(farm => farm.id === selectedFarmId) ?? null,
     [farms, selectedFarmId],
   );
+  const selectedFarmLatitude = selectedFarm?.latitude;
+  const selectedFarmLongitude = selectedFarm?.longitude;
+  const selectedFarmMunicipality = selectedFarm?.municipality;
   const weatherLocation = useMemo(
-  () => (selectedFarm ? resolveWeatherLocation(selectedFarm) : null),
-  [selectedFarm],
-);
+    () =>
+      selectedFarmLatitude !== undefined &&
+      selectedFarmLongitude !== undefined &&
+      selectedFarmMunicipality !== undefined
+        ? resolveWeatherLocation({
+            latitude: selectedFarmLatitude,
+            longitude: selectedFarmLongitude,
+            municipality: selectedFarmMunicipality,
+          })
+        : null,
+    [selectedFarmLatitude, selectedFarmLongitude, selectedFarmMunicipality],
+  );
 
   useEffect(() => {
     if (
       !isFocused ||
       isLoadingFarms ||
       farmLoadError ||
-      !selectedFarm ||
+      !selectedFarmId ||
       !weatherLocation
     ) {
       setWeather(null);
       setIsLoadingWeather(false);
       setWeatherError(
-        selectedFarm && !weatherLocation
+        selectedFarmId && !weatherLocation
           ? 'This farm has no valid coordinates and its municipality could not be matched to a Bohol location.'
           : null,
       );
@@ -236,7 +250,7 @@ function WeatherScreen() {
     isFocused,
     isLoadingFarms,
     refreshVersion,
-    selectedFarm,
+    selectedFarmId,
     weatherLocation,
   ]);
 

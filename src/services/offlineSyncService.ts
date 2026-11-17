@@ -567,12 +567,12 @@ async function processQueue(userId: string): Promise<OfflineSyncResult> {
   return results;
 }
 
-export async function syncPendingOperations(): Promise<OfflineSyncResult> {
+export function syncPendingOperations(): Promise<OfflineSyncResult> {
   if (activeSync) {
     return activeSync;
   }
 
-  activeSync = (async () => {
+  const pendingSync = (async () => {
     const { data, error } = await supabase.auth.getSession();
     if (error) {
       throw new Error(`Could not verify your saved session: ${error.message}`);
@@ -583,12 +583,21 @@ export async function syncPendingOperations(): Promise<OfflineSyncResult> {
     }
     return processQueue(userId);
   })();
+  activeSync = pendingSync;
+  pendingSync.then(
+    () => {
+      if (activeSync === pendingSync) {
+        activeSync = null;
+      }
+    },
+    () => {
+      if (activeSync === pendingSync) {
+        activeSync = null;
+      }
+    },
+  );
 
-  try {
-    return await activeSync;
-  } finally {
-    activeSync = null;
-  }
+  return pendingSync;
 }
 
 export async function syncPendingFarmOperations(): Promise<FarmSyncResult> {

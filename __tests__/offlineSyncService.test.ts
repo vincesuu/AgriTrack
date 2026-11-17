@@ -5,7 +5,10 @@ import {
   enqueueFarmDelete,
   getFarmQueue,
 } from '../src/services/offlineQueueService';
-import { syncPendingFarmOperations } from '../src/services/offlineSyncService';
+import {
+  syncPendingFarmOperations,
+  syncPendingOperations,
+} from '../src/services/offlineSyncService';
 import type { FarmRecord } from '../src/types/farm';
 
 jest.mock('../src/services/supabase', () => ({
@@ -61,6 +64,32 @@ beforeEach(async () => {
   query.single.mockResolvedValue({ data: farm, error: null });
   setSessionUser('user-a');
   jest.mocked(supabase.from).mockReturnValue(query as never);
+});
+
+it('returns one shared sync barrier to concurrent screen loads', async () => {
+  let finishSessionRead!: (value: unknown) => void;
+  jest.mocked(supabase.auth.getSession).mockReturnValue(
+    new Promise(resolve => {
+      finishSessionRead = resolve;
+    }) as never,
+  );
+
+  const firstSync = syncPendingOperations();
+  const secondSync = syncPendingOperations();
+
+  expect(secondSync).toBe(firstSync);
+  expect(supabase.auth.getSession).toHaveBeenCalledTimes(1);
+
+  finishSessionRead({
+    data: {
+      session: {
+        user: { id: 'user-a' },
+        access_token: 'session-access-token',
+      },
+    },
+    error: null,
+  });
+  await Promise.all([firstSync, secondSync]);
 });
 
 it('syncs a queued create and removes it only after Supabase confirms success', async () => {

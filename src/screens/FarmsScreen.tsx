@@ -35,7 +35,7 @@ import {
 import { colors, radii, spacing, typography } from '../constants/theme';
 import type { BoholLocation } from '../types/bohol';
 import type { CreateFarmInput, FarmRecord } from '../types/farm';
-import { syncPendingFarmOperations } from '../services/offlineSyncService';
+import { syncPendingOperations } from '../services/offlineSyncService';
 import {
   createFarm,
   deleteFarm,
@@ -121,8 +121,11 @@ function FarmsScreen() {
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const hasLoadedRef = useRef(false);
+  const loadAttemptRef = useRef(0);
 
   const loadFarms = useCallback(async (shouldSync = true) => {
+    const loadAttempt = ++loadAttemptRef.current;
+    const isCurrent = () => loadAttempt === loadAttemptRef.current;
     setIsLoading(!hasLoadedRef.current);
     setLoadError(null);
     setShowingSavedData(false);
@@ -131,19 +134,28 @@ function FarmsScreen() {
     let beforeNetwork: Promise<unknown> | undefined;
     if (shouldSync) {
       setIsSyncing(true);
-      beforeNetwork = syncPendingFarmOperations()
+      beforeNetwork = syncPendingOperations()
         .catch(() => {
-          setSyncNotice(
-            'Could not sync yet. Saved farm changes remain on this device.',
-          );
+          if (isCurrent()) {
+            setSyncNotice(
+              'Could not sync yet. Saved farm changes remain on this device.',
+            );
+          }
         })
-        .finally(() => setIsSyncing(false));
+        .finally(() => {
+          if (isCurrent()) {
+            setIsSyncing(false);
+          }
+        });
     }
 
     try {
       const result = await getFarms({
         beforeNetwork,
         onCachedData: cached => {
+          if (!isCurrent()) {
+            return;
+          }
           hasLoadedRef.current = true;
           setFarms(cached.data);
           setShowingSavedData(true);
@@ -152,6 +164,9 @@ function FarmsScreen() {
           setIsLoading(false);
         },
       });
+      if (!isCurrent()) {
+        return;
+      }
       hasLoadedRef.current = true;
       setFarms(result.data);
       setShowingSavedData(result.source === 'cache');
@@ -161,15 +176,28 @@ function FarmsScreen() {
         setSyncNotice(null);
       }
     } catch (error) {
-      setLoadError(getErrorMessage(error, 'Could not load your farms.'));
+      if (!isCurrent()) {
+        return;
+      }
+      if (hasLoadedRef.current) {
+        setShowingSavedData(true);
+        setSyncNotice('Could not refresh farms. Showing the saved farm list.');
+      } else {
+        setLoadError(getErrorMessage(error, 'Could not load your farms.'));
+      }
     } finally {
-      setIsLoading(false);
+      if (isCurrent()) {
+        setIsLoading(false);
+      }
     }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
       loadFarms();
+      return () => {
+        loadAttemptRef.current += 1;
+      };
     }, [loadFarms]),
   );
 

@@ -12,6 +12,10 @@ describe('fetchResourceWithCache', () => {
     await AsyncStorage.clear();
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it('returns fresh data and stores it with a refresh timestamp', async () => {
     const result = await fetchResourceWithCache({
       userId: 'user-a',
@@ -174,6 +178,7 @@ describe('fetchResourceWithCache', () => {
   });
 
   it('shares an in-flight refresh for the same user and resource', async () => {
+    const getItemSpy = jest.spyOn(AsyncStorage, 'getItem');
     let finishSync!: () => void;
     const beforeNetwork = new Promise<void>(resolve => {
       finishSync = resolve;
@@ -193,6 +198,7 @@ describe('fetchResourceWithCache', () => {
 
     const results = await Promise.all([firstRequest, secondRequest]);
     expect(fetchFresh).toHaveBeenCalledTimes(1);
+    expect(getItemSpy).toHaveBeenCalledTimes(1);
     expect(results.map(result => result.data)).toEqual([['Farm'], ['Farm']]);
   });
 });
