@@ -1,3 +1,4 @@
+import './global.css';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,

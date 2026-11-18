@@ -16,13 +16,16 @@
     "@react-navigation/native": "^7.5.0",
     "@supabase/supabase-js": "^2.117.2",
     "lucide-react-native": "^1.51.0",
+    "nativewind": "4.2.7",
     "react": "19.2.3",
     "react-native": "0.87.1",
     "react-native-maps": "^1.29.11",
+    "react-native-reanimated": "4.7.2",
     "react-native-safe-area-context": "^5.5.2",
     "react-native-screens": "^4.28.0",
     "react-native-svg": "^15.15.5",
-    "react-native-url-polyfill": "^4.0.0"
+    "react-native-url-polyfill": "^4.0.0",
+    "react-native-worklets": "0.13.1"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
@@ -44,6 +47,7 @@
     "prettier": "2.8.8",
     "react-native-dotenv": "^5.0.0",
     "react-test-renderer": "19.2.3",
+    "tailwindcss": "^3.4.19",
     "typescript": "^6.0.3"
   },
   "engines": {
