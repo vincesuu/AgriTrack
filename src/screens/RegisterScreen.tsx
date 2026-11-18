@@ -91,9 +91,10 @@ function RegisterScreen({
       title="Create your account"
       subtitle="Set up your AgriTrack account for your farm in Bohol."
       prompt="Already have an account?"
-      actionLabel="Sign in"
+      actionLabel="Log In"
       onAction={onOpenLogin}
-      onBackToEntry={onBackToEntry}>
+      onBackToEntry={onBackToEntry}
+    >
       <View style={authStyles.form}>
         <View style={authStyles.fieldGroup}>
           <View style={styles.sectionHeading}>
@@ -109,6 +110,7 @@ function RegisterScreen({
             onChangeText={setFullName}
             placeholder="Your name"
             placeholderTextColor={colors.textMuted}
+            className="min-h-14 rounded-2xl border border-line bg-surface-muted px-4 text-text"
             style={authStyles.input}
             textContentType="name"
             value={fullName}
@@ -123,6 +125,7 @@ function RegisterScreen({
             onChangeText={setPhone}
             placeholder="Optional"
             placeholderTextColor={colors.textMuted}
+            className="min-h-14 rounded-2xl border border-line bg-surface-muted px-4 text-text"
             style={authStyles.input}
             textContentType="telephoneNumber"
             value={phone}
@@ -160,6 +163,7 @@ function RegisterScreen({
             onChangeText={setEmail}
             placeholder="name@example.com"
             placeholderTextColor={colors.textMuted}
+            className="min-h-14 rounded-2xl border border-line bg-surface-muted px-4 text-text"
             style={authStyles.input}
             textContentType="emailAddress"
             value={email}
@@ -175,6 +179,7 @@ function RegisterScreen({
             placeholder="At least 6 characters"
             placeholderTextColor={colors.textMuted}
             secureTextEntry
+            className="min-h-14 rounded-2xl border border-line bg-surface-muted px-4 text-text"
             style={authStyles.input}
             textContentType="newPassword"
             value={password}
@@ -192,6 +197,7 @@ function RegisterScreen({
             placeholderTextColor={colors.textMuted}
             returnKeyType="go"
             secureTextEntry
+            className="min-h-14 rounded-2xl border border-line bg-surface-muted px-4 text-text"
             style={authStyles.input}
             textContentType="newPassword"
             value={confirmPassword}
@@ -210,6 +216,7 @@ function RegisterScreen({
 
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="Create account"
             accessibilityState={{ disabled: isSubmitting }}
             disabled={isSubmitting}
             onPress={handleRegister}
@@ -217,7 +224,8 @@ function RegisterScreen({
               authStyles.submitButton,
               pressed && !isSubmitting && authStyles.submitPressed,
               isSubmitting && authStyles.submitDisabled,
-            ]}>
+            ]}
+          >
             {isSubmitting ? (
               <ActivityIndicator color={colors.surface} />
             ) : (
@@ -235,6 +243,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+    marginBottom: spacing.sm,
   },
   locationHint: {
     marginTop: spacing.sm,

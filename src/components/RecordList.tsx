@@ -1,6 +1,5 @@
 import type { PropsWithChildren } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { colors, radii } from '../constants/theme';
+import { View } from 'react-native';
 
 function RecordList({
   children,
@@ -8,11 +7,13 @@ function RecordList({
 }: PropsWithChildren<{ variant?: 'standard' | 'glass' | 'cards' }>) {
   return (
     <View
-      style={[
-        styles.list,
-        variant === 'glass' && styles.glassList,
-        variant === 'cards' && styles.cardList,
-      ]}>
+      className={
+        variant === 'cards'
+          ? 'gap-4'
+          : variant === 'glass'
+            ? 'overflow-hidden rounded-[28px] border border-white/80 bg-white/75 shadow-md'
+            : 'overflow-hidden rounded-[28px] border border-white/90 bg-white/85 shadow-sm'
+      }>
       {children}
     </View>
   );
@@ -25,60 +26,14 @@ export function RecordListRow({
 }: PropsWithChildren<{ isLast?: boolean; variant?: 'standard' | 'card' }>) {
   return (
     <View
-      style={[
-        styles.row,
-        variant === 'card' && styles.cardRow,
-        variant !== 'card' && !isLast && styles.divider,
-      ]}>
+      className={
+        variant === 'card'
+          ? 'overflow-hidden rounded-[26px] border border-white/90 bg-white/80 p-4 shadow-md'
+          : `p-4 ${isLast ? '' : 'border-b border-line/80'}`
+      }>
       {children}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  list: {
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    backgroundColor: colors.surface,
-  },
-  glassList: {
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    shadowColor: colors.primaryDark,
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.035,
-    shadowRadius: 9,
-    elevation: 1,
-  },
-  cardList: {
-    overflow: 'visible',
-    gap: 12,
-    borderWidth: 0,
-    borderRadius: 0,
-    backgroundColor: 'transparent',
-  },
-  row: {
-    padding: 18,
-  },
-  cardRow: {
-    overflow: 'hidden',
-    padding: 18,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    backgroundColor: colors.surface,
-    shadowColor: colors.forest,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.035,
-    shadowRadius: 9,
-    elevation: 1,
-  },
-  divider: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-});
 
 export default RecordList;

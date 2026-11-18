@@ -1,7 +1,8 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -9,16 +10,25 @@ import {
 import {
   Bug,
   ClipboardList,
+  Cloud,
+  CloudDrizzle,
+  CloudLightning,
+  CloudRain,
   Droplets,
   Leaf,
+  ArrowRight,
+  CloudSun,
+  Map as MapIcon,
+  MapPin,
+  RefreshCw,
   Shovel,
   Sprout,
+  Sun,
   Tractor,
   Wheat,
 } from 'lucide-react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import ActivityRecord from '../components/ActivityRecord';
 import CachedDataNotice from '../components/CachedDataNotice';
 import EmptyState from '../components/EmptyState';
 import { HomeCropCard, HomeFarmCard } from '../components/HomeOverviewCard';
@@ -28,14 +38,17 @@ import ScreenLayout from '../components/ScreenLayout';
 import SectionHeading from '../components/SectionHeading';
 import StatusLabel from '../components/StatusLabel';
 import { colors, radii, spacing, typography } from '../constants/theme';
+import { getBoholCoordinates } from '../constants/boholCoordinates';
 import type { LucideIcon } from 'lucide-react-native';
 import { getActivities } from '../services/activityService';
 import { getCrops } from '../services/cropService';
 import { getFarms } from '../services/farmService';
+import { getFarmWeather, type FarmWeather } from '../services/weatherService';
 import type { RootTabParamList } from '../navigation/types';
 import type { Activity } from '../types/activity';
 import type { Crop } from '../types/crop';
 import type { FarmRecord } from '../types/farm';
+import { getWeatherConditionLabel } from '../utils/weather';
 
 type HomeNavigation = BottomTabNavigationProp<RootTabParamList, 'Home'>;
 
@@ -340,6 +353,7 @@ function HomeScreen() {
     },
     [dashboard.crops, today],
   );
+  const farmOverview = dashboard.farms[0];
 
   return (
     <ScreenLayout
@@ -377,8 +391,91 @@ function HomeScreen() {
         </View>
       ) : (
         <>
+          <HomeWeatherSummary
+            farm={dashboard.farms[0] ?? null}
+            onOpen={() => navigation.navigate('More', { screen: 'Weather' })}
+          />
+          <View className="mb-6 overflow-hidden rounded-[26px] border border-white/40 bg-forest p-5 shadow-lg">
+            <View
+              pointerEvents="none"
+              className="absolute -right-10 -top-12 h-36 w-36 rounded-full bg-white/5"
+            />
+            <View
+              pointerEvents="none"
+              className="absolute -bottom-12 right-20 h-28 w-28 rounded-full border border-white/10 bg-white/5"
+            />
+            <Text className="text-[10px] font-bold tracking-[1.5px] text-sage-bright">
+              FARM RECORDS
+            </Text>
+            <View className="mt-3 flex-row items-center gap-3">
+              <View className="min-w-0 flex-1">
+                <Text
+                  numberOfLines={1}
+                  className="text-xl font-bold tracking-tight text-white">
+                  {farmOverview?.farm_name ?? 'Your farm workspace'}
+                </Text>
+                <View className="mt-1 flex-row items-center gap-1">
+                  <MapPin color="#C7DDBD" size={14} strokeWidth={2} />
+                  <Text numberOfLines={1} className="text-sm text-white/75">
+                    {farmOverview
+                      ? `${farmOverview.municipality}, Bohol`
+                      : 'Add a farm to organize your records'}
+                  </Text>
+                </View>
+              </View>
+              <View className="h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-white/10">
+                <Tractor color="#E4EEDB" size={23} strokeWidth={1.8} />
+              </View>
+            </View>
+            {farmOverview ? (
+              <View className="mt-4 flex-row items-center border-t border-white/15 pt-3">
+                <View className="flex-1">
+                  <Text className="text-[9px] font-bold tracking-wider text-white/60">
+                    PRIMARY CROP
+                  </Text>
+                  <View className="mt-1 flex-row items-center gap-1.5">
+                    <Sprout color="#C7DDBD" size={14} strokeWidth={2} />
+                    <Text
+                      numberOfLines={1}
+                      className="text-sm font-semibold text-white">
+                      {farmOverview.primary_crop}
+                    </Text>
+                  </View>
+                </View>
+                <View className="mr-3 h-8 w-px bg-white/20" />
+                <View className="min-w-[74px]">
+                  <Text className="text-[9px] font-bold tracking-wider text-white/60">
+                    AREA
+                  </Text>
+                  <Text className="mt-1 text-sm font-semibold text-white">
+                    {farmOverview.area_hectares} ha
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Open farm records"
+                  onPress={() => navigation.navigate('Farms')}
+                  className="ml-3 h-9 w-9 items-center justify-center rounded-full bg-white/10">
+                  <ArrowRight color="#E4EEDB" size={17} />
+                </Pressable>
+              </View>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Add your first farm"
+                onPress={() => navigation.navigate('Farms')}
+                className="mt-4 min-h-10 flex-row items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3">
+                <Text className="text-sm font-semibold text-white">
+                  Add your first farm
+                </Text>
+                <ArrowRight color="#E4EEDB" size={16} />
+              </Pressable>
+            )}
+          </View>
           <SectionHeading title="Your overview" detail="A quick look at your farm records" />
-          <View style={styles.summaryGrid}>
+          <View
+            className="rounded-[28px] bg-forest p-3"
+            style={styles.summaryGrid}>
             <SummaryValue
               label="Farms"
               value={dashboard.farms.length}
@@ -407,7 +504,7 @@ function HomeScreen() {
 
           <View style={styles.section}>
             <SectionHeading title="Quick actions" detail="Keep your records moving" />
-            <View style={styles.actionRow}>
+            <View className="flex-row flex-wrap gap-2">
               <QuickActionButton
                 label="Farms"
                 icon={Tractor}
@@ -422,6 +519,20 @@ function HomeScreen() {
                 label="Activities"
                 icon={ClipboardList}
                 onPress={() => navigation.navigate('Activities')}
+              />
+              <QuickActionButton
+                label="Weather"
+                icon={CloudSun}
+                onPress={() =>
+                  navigation.navigate('More', { screen: 'Weather' })
+                }
+              />
+              <QuickActionButton
+                label="Farm Map"
+                icon={MapIcon}
+                onPress={() =>
+                  navigation.navigate('More', { screen: 'FarmMap' })
+                }
               />
             </View>
           </View>
@@ -537,14 +648,21 @@ function HomeScreen() {
           ) : null}
 
           <View style={styles.section}>
-            <SectionHeading title="Recent activities" />
+            <SectionHeading
+              title="Recent activities"
+              detail="A quick look at work logged on your farms"
+            />
             {dashboard.activities.length === 0 ? (
               <Text style={styles.emptyText}>
                 No activities recorded yet.
               </Text>
             ) : (
-              <RecordList>
-                {dashboard.activities.slice(0, 4).map((activity, index) => {
+              <ScrollView
+                horizontal
+                testID="home-activity-rail"
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.activityScroller}>
+                {dashboard.activities.slice(0, 5).map(activity => {
                   const cropName = activity.crop_id
                     ? cropNames.get(activity.crop_id)
                     : null;
@@ -561,26 +679,216 @@ function HomeScreen() {
                     activity.notes,
                   ].filter((value): value is string => Boolean(value));
 
+                  const ActivityIcon = presentation.icon;
+
                   return (
-                    <RecordListRow
+                    <View
                       key={activity.id}
-                      isLast={index === Math.min(dashboard.activities.length, 4) - 1}>
-                      <ActivityRecord
-                        title={activity.activity_type}
-                        date={formatDate(activity.activity_date)}
-                        detail={activityDetails.join(' · ')}
-                        icon={presentation.icon}
-                        tone={presentation.tone}
-                      />
-                    </RecordListRow>
+                      accessible
+                      accessibilityLabel={`${activity.activity_type}, ${formatDate(activity.activity_date)}, ${activityDetails.join(', ')}`}
+                      className="min-h-[164px] w-[258px] overflow-hidden rounded-[26px] border border-white/90 bg-white/85 p-4 shadow-sm">
+                      <View className="mb-3 flex-row items-center justify-between">
+                        <View className="h-10 w-10 items-center justify-center rounded-2xl bg-primary-soft">
+                          <ActivityIcon
+                            color={colors.primary}
+                            size={19}
+                            strokeWidth={1.9}
+                          />
+                        </View>
+                        <Text className="rounded-full bg-background px-3 py-1.5 text-[10px] font-bold text-muted">
+                          {formatDate(activity.activity_date)}
+                        </Text>
+                      </View>
+                      <Text
+                        numberOfLines={1}
+                        className="text-base font-bold text-forest">
+                        {activity.activity_type}
+                      </Text>
+                      <Text
+                        numberOfLines={2}
+                        className="mt-1 flex-1 text-xs leading-5 text-muted">
+                        {activityDetails.join(' · ')}
+                      </Text>
+                    </View>
                   );
                 })}
-              </RecordList>
+              </ScrollView>
             )}
           </View>
         </>
       )}
     </ScreenLayout>
+  );
+}
+
+function HomeWeatherSummary({
+  farm,
+  onOpen,
+}: {
+  farm: FarmRecord | null;
+  onOpen: () => void;
+}) {
+  const [storedWeather, setStoredWeather] = useState<{
+    key: string;
+    data: FarmWeather;
+  } | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const municipality = farm?.municipality;
+  const coordinates = useMemo(
+    () => (municipality ? getBoholCoordinates(municipality) : null),
+    [municipality],
+  );
+  const requestKey =
+    municipality && coordinates
+      ? `${municipality.trim().toLowerCase()}|${coordinates.latitude}|${coordinates.longitude}`
+      : null;
+  const weather =
+    storedWeather?.key === requestKey ? storedWeather.data : null;
+
+  useEffect(() => {
+    if (!requestKey || !coordinates) {
+      setIsLoading(false);
+      setError(null);
+      return;
+    }
+
+    let isActive = true;
+    const controller = new AbortController();
+    setIsLoading(true);
+    setError(null);
+    getFarmWeather(coordinates, controller.signal, requestKey)
+      .then(data => {
+        if (isActive) {
+          setStoredWeather({ key: requestKey, data });
+        }
+      })
+      .catch(requestError => {
+        if (isActive && !controller.signal.aborted) {
+          setError(
+            requestError instanceof Error
+              ? requestError.message
+              : 'Local weather could not be loaded.',
+          );
+        }
+      })
+      .finally(() => {
+        if (isActive) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      isActive = false;
+      controller.abort();
+    };
+  }, [coordinates, refreshVersion, requestKey]);
+
+  const condition = weather
+    ? getWeatherConditionLabel(weather.current.weatherCode)
+    : null;
+  const WeatherIcon =
+    condition === 'Clear'
+      ? Sun
+      : condition === 'Drizzle'
+        ? CloudDrizzle
+        : condition === 'Rain' || condition === 'Showers'
+          ? CloudRain
+          : condition === 'Thunderstorm'
+            ? CloudLightning
+            : condition === 'Partly cloudy'
+              ? CloudSun
+              : Cloud;
+
+  return (
+    <View className="relative mb-5 overflow-hidden rounded-[28px] border border-white/15 bg-forest-light p-4 shadow-md">
+      <View
+        pointerEvents="none"
+        className="absolute -right-7 -top-12 h-36 w-36 rounded-full border border-white/10 bg-white/5"
+      />
+      <View className="relative">
+        <View className="flex-row items-center justify-between">
+          <View className="flex-row items-center gap-2">
+            <View className="h-9 w-9 items-center justify-center rounded-2xl border border-white/15 bg-white/10">
+              <CloudSun color="#D9E8CB" size={18} strokeWidth={1.8} />
+            </View>
+            <View>
+              <Text className="text-[9px] font-bold tracking-[1.4px] text-sage-bright">
+                LOCAL CONDITIONS
+              </Text>
+              <Text className="mt-0.5 text-xs font-semibold text-white/75">
+                {farm ? `${farm.municipality}, Bohol` : 'Your farm'}
+              </Text>
+            </View>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open local weather"
+            onPress={onOpen}
+            className="h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/10">
+            <ArrowRight color="#E4EEDB" size={17} />
+          </Pressable>
+        </View>
+
+        <View className="mt-4 flex-row items-center justify-between">
+          <View className="flex-1 pr-3">
+            {weather ? (
+              <>
+                <Text
+                  accessibilityLabel={`Current temperature ${Math.round(weather.current.temperature)} degrees Celsius`}
+                  className="text-[36px] font-bold leading-[42px] tracking-tight text-white">
+                  {Math.round(weather.current.temperature)}°
+                </Text>
+                <Text className="mt-0.5 text-sm font-semibold text-white">
+                  {condition}
+                </Text>
+                <Text className="mt-1 text-[11px] text-white/65">
+                  Feels like {Math.round(weather.current.apparentTemperature)}°C
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text className="text-base font-bold text-white">
+                  {farm ? (isLoading ? 'Checking conditions' : 'Weather update') : 'Your farm weather'}
+                </Text>
+                <Text className="mt-1 text-xs leading-5 text-white/70">
+                  {farm
+                    ? error
+                      ? 'Live conditions are unavailable right now.'
+                      : 'Getting the latest local conditions…'
+                    : 'Add a farm to see local weather here.'}
+                </Text>
+              </>
+            )}
+          </View>
+          <View className="h-[68px] w-[68px] items-center justify-center rounded-[24px] border border-white/15 bg-white/10">
+            <WeatherIcon color="#D9E8CB" size={34} strokeWidth={1.5} />
+          </View>
+        </View>
+
+        {error && farm ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Retry local weather"
+            onPress={() => setRefreshVersion(current => current + 1)}
+            className="mt-3 self-start flex-row items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-2">
+            <RefreshCw color="#E4EEDB" size={13} />
+            <Text className="text-xs font-semibold text-white">Retry</Text>
+          </Pressable>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="View detailed weather"
+          onPress={onOpen}
+          className="mt-3 flex-row items-center gap-1 border-t border-white/15 pt-3">
+          <Text className="text-[10px] font-bold tracking-wide text-sage-bright">
+            VIEW FARM FORECAST
+          </Text>
+          <ArrowRight color="#C7DDBD" size={13} />
+        </Pressable>
+      </View>
+    </View>
   );
 }
 
@@ -594,12 +902,14 @@ function SummaryValue({
   icon: LucideIcon;
 }) {
   return (
-    <View style={styles.summaryValue}>
-      <View style={styles.summaryIcon}>
-        <Icon color={colors.primary} size={17} strokeWidth={2} />
+    <View className="min-h-[108px] flex-1 items-center justify-center rounded-[22px] border border-white/10 bg-white/10 px-2 py-3">
+      <View className="mb-1 h-8 w-8 items-center justify-center rounded-full bg-white/10">
+        <Icon color="#D9E8CB" size={17} strokeWidth={2} />
       </View>
-      <Text style={styles.summaryNumber}>{value}</Text>
-      <Text style={styles.summaryLabel}>{label}</Text>
+      <Text className="text-2xl font-extrabold tracking-tight text-white">
+        {value}
+      </Text>
+      <Text className="mt-0.5 text-xs font-semibold text-white/65">{label}</Text>
     </View>
   );
 }
@@ -614,10 +924,10 @@ function CropCount({
   tone: 'sage' | 'green' | 'earth';
 }) {
   return (
-    <View style={styles.cropCount}>
+    <View className="flex-row items-center gap-1.5 rounded-full border border-line bg-white/85 px-2.5 py-2">
       <View style={[styles.cropDot, styles[`${tone}Dot`]]} />
-      <Text style={styles.cropCountLabel}>{label}</Text>
-      <Text style={styles.cropCountValue}>{value}</Text>
+      <Text className="text-[11px] text-muted">{label}</Text>
+      <Text className="text-[11px] font-bold text-text">{value}</Text>
     </View>
   );
 }
@@ -666,6 +976,11 @@ const styles = StyleSheet.create({
   summaryGrid: {
     flexDirection: 'row',
     gap: spacing.sm,
+  },
+  activityScroller: {
+    gap: spacing.md,
+    paddingHorizontal: spacing.xs,
+    paddingBottom: spacing.xs,
   },
   summaryValue: {
     flex: 1,
@@ -747,10 +1062,6 @@ const styles = StyleSheet.create({
   },
   section: {
     marginTop: spacing.xxl,
-  },
-  actionRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
   },
   farmLocation: {
     marginTop: spacing.xs,

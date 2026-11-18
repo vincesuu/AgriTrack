@@ -27,6 +27,13 @@ function FarmSelector({
 }: FarmSelectorProps) {
   const [isOpen, setIsOpen] = useState(false);
   const selectedFarm = farms.find(farm => farm.id === selectedFarmId);
+  const selectedSyncStatus = selectedFarm?.syncStatus
+    ? selectedFarm.syncStatus === 'failed'
+      ? 'Sync failed'
+      : selectedFarm.syncStatus === 'syncing'
+        ? 'Syncing'
+        : 'Pending sync'
+    : null;
 
   const chooseFarm = (farmId: string) => {
     onSelect(farmId);
@@ -65,26 +72,52 @@ function FarmSelector({
                     ? 'Farm with affected crop'
                 : 'Farm'}
           </Text>
-          <Text
-            style={[
-              styles.value,
-              variant !== 'default' && styles.cropValue,
-              !selectedFarm && styles.placeholder,
-            ]}>
-            {selectedFarm?.farm_name ?? 'Choose a farm'}
-          </Text>
-          {selectedFarm?.syncStatus ? (
+          {variant === 'weather' ? (
+            <View style={styles.weatherValueRow}>
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.value,
+                  styles.cropValue,
+                  styles.weatherValue,
+                  !selectedFarm && styles.placeholder,
+                ]}>
+                {selectedFarm?.farm_name ?? 'Choose a farm'}
+              </Text>
+              <ChevronRight color={colors.primary} size={20} />
+            </View>
+          ) : (
+            <Text
+              style={[
+                styles.value,
+                variant !== 'default' && styles.cropValue,
+                !selectedFarm && styles.placeholder,
+              ]}>
+              {selectedFarm?.farm_name ?? 'Choose a farm'}
+            </Text>
+          )}
+          {selectedSyncStatus && variant !== 'weather' ? (
             <Text style={styles.syncStatus}>
-              {selectedFarm.syncStatus === 'failed'
-                ? 'Sync failed'
-                : selectedFarm.syncStatus === 'syncing'
-                  ? 'Syncing'
-                  : 'Pending sync'}
+              {selectedSyncStatus}
             </Text>
           ) : null}
         </View>
-        <ChevronRight color={colors.primary} size={20} />
+        {variant !== 'weather' ? (
+          <ChevronRight color={colors.primary} size={20} />
+        ) : null}
       </Pressable>
+
+      {variant === 'weather' && selectedSyncStatus ? (
+        <View style={styles.weatherSyncBadge}>
+          <Text
+            style={[
+              styles.weatherSyncText,
+              selectedFarm?.syncStatus === 'failed' && styles.syncFailed,
+            ]}>
+            {selectedSyncStatus}
+          </Text>
+        </View>
+      ) : null}
 
       <Modal
         visible={isOpen}
@@ -124,8 +157,12 @@ function FarmSelector({
                   ]}
                 >
                   <View style={styles.optionText}>
-                    <Text style={styles.farmName}>{item.farm_name}</Text>
-                    <Text style={styles.municipality}>{item.municipality}</Text>
+                    <Text style={[styles.farmName, isSelected && styles.selectedText]}>
+                      {item.farm_name}
+                    </Text>
+                    <Text style={[styles.municipality, isSelected && styles.selectedSubtext]}>
+                      {item.municipality}
+                    </Text>
                     {item.syncStatus ? (
                       <Text
                         style={[
@@ -162,9 +199,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
+    borderColor: 'rgba(255,255,255,0.92)',
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,254,250,0.84)',
+    shadowColor: colors.forest,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 9,
+    elevation: 2,
   },
   cropTrigger: {
     minHeight: 64,
@@ -179,17 +221,19 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   weatherTrigger: {
+    position: 'relative',
+    zIndex: 8,
     minHeight: 56,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    borderRadius: radii.lg,
-    borderColor: 'rgba(255,255,255,0.86)',
-    backgroundColor: 'rgba(255,252,247,0.76)',
+    borderRadius: 22,
+    borderColor: 'rgba(255,255,255,0.9)',
+    backgroundColor: 'rgba(255,254,250,0.8)',
     shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 5 },
     shadowOpacity: 0.07,
     shadowRadius: 11,
-    elevation: 2,
+    elevation: 8,
   },
   problemTrigger: {
     minHeight: 64,
@@ -200,6 +244,28 @@ const styles = StyleSheet.create({
   triggerText: {
     flex: 1,
     paddingRight: spacing.md,
+  },
+  weatherValueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  weatherValue: {
+    flex: 1,
+  },
+  weatherSyncBadge: {
+    alignSelf: 'flex-start',
+    marginTop: spacing.xs,
+    marginLeft: spacing.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(255,254,250,0.78)',
+  },
+  weatherSyncText: {
+    color: colors.primary,
+    fontSize: 10,
+    fontWeight: '600',
   },
   label: {
     color: colors.textMuted,
@@ -219,7 +285,7 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
   },
   pressed: {
-    backgroundColor: colors.primarySoft,
+    backgroundColor: 'rgba(78,139,84,0.14)',
   },
   disabled: {
     opacity: 0.6,
@@ -235,11 +301,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: spacing.xl,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    backgroundColor: colors.surface,
+    borderBottomColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: colors.forest,
   },
   title: {
-    color: colors.text,
+    color: colors.surface,
     fontSize: typography.subtitle,
     fontWeight: '700',
   },
@@ -249,7 +315,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
   },
   closeText: {
-    color: colors.primary,
+    color: colors.sageBright,
     fontSize: typography.small,
     fontWeight: '700',
   },
@@ -266,7 +332,13 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   selected: {
-    backgroundColor: colors.primarySoft,
+    backgroundColor: colors.forest,
+  },
+  selectedText: {
+    color: colors.surface,
+  },
+  selectedSubtext: {
+    color: 'rgba(255,255,255,0.68)',
   },
   optionText: {
     flex: 1,
@@ -292,7 +364,7 @@ const styles = StyleSheet.create({
     color: colors.warning,
   },
   selectedMark: {
-    color: colors.primary,
+    color: colors.sageBright,
     fontSize: typography.caption,
     fontWeight: '700',
   },

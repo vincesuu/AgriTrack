@@ -180,7 +180,7 @@ function FarmMapScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+    <SafeAreaView style={styles.safeArea} edges={['left', 'right']}>
       <View style={styles.map}>
         <MapView
           ref={mapRef}
@@ -209,7 +209,7 @@ function FarmMapScreen() {
                 key={marker.farm.id}
                 accessibilityLabel={`${marker.farm.farm_name}, ${marker.farm.municipality}`}
                 coordinate={marker.coordinate}
-                description={`${marker.municipalityCount > 1 ? `${marker.municipalityCount} farms near ` : ''}${marker.farm.municipality}, Bohol · approximate municipality location`}
+                description={`${marker.municipalityCount > 1 ? `${marker.municipalityCount} farms near ` : ''}${marker.farm.municipality}, Bohol · Municipality reference point`}
                 identifier={marker.farm.id}
                 pinColor={selected ? colors.earth : colors.primary}
                 title={marker.farm.farm_name}
@@ -222,7 +222,7 @@ function FarmMapScreen() {
                       {marker.farm.farm_name}
                     </Text>
                     <Text style={styles.calloutSubtitle}>
-                      {marker.farm.municipality}, Bohol · approximate
+                      {marker.farm.municipality}, Bohol · Municipality reference point
                     </Text>
                     {marker.municipalityCount > 1 ? (
                       <Text style={styles.calloutCount}>
@@ -236,7 +236,7 @@ function FarmMapScreen() {
           })}
         </MapView>
 
-        <View style={styles.topOverlay}>
+        <View pointerEvents="box-none" style={styles.topOverlay}>
           <View style={styles.searchBar}>
             <View style={styles.searchIcon}>
               <Search color={colors.primary} size={17} />
@@ -264,7 +264,7 @@ function FarmMapScreen() {
             <View style={styles.approximateBadge}>
               <MapPin color={colors.primary} size={13} />
               <Text style={styles.approximateText}>
-                Approximate locations
+                Municipality reference point
               </Text>
             </View>
             <View style={styles.farmCount}>
@@ -276,7 +276,7 @@ function FarmMapScreen() {
           </View>
         </View>
 
-        <View style={styles.mapControls}>
+        <View pointerEvents="box-none" style={styles.mapControls}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Fit all visible farms"
@@ -303,7 +303,7 @@ function FarmMapScreen() {
           </Pressable>
         </View>
 
-        <View style={styles.bottomOverlay}>
+        <View pointerEvents="box-none" style={styles.bottomOverlay}>
           {syncNotice ? (
             <View style={styles.notice}>
               <Text style={styles.noticeText}>{syncNotice}</Text>
@@ -334,7 +334,7 @@ function FarmMapScreen() {
             <View style={styles.detailCard}>
               <View style={styles.detailHeader}>
                 <View style={styles.detailIcon}>
-                  <Tractor color={colors.primary} size={20} />
+                  <Tractor color={colors.sageBright} size={20} />
                 </View>
                 <View style={styles.detailTitleGroup}>
                   <Text style={styles.detailName} numberOfLines={1}>
@@ -343,6 +343,9 @@ function FarmMapScreen() {
                   <Text style={styles.detailLocation}>
                     {selectedFarm.municipality}, Bohol
                   </Text>
+                  <Text style={styles.detailReference}>
+                    Municipality reference point
+                  </Text>
                 </View>
                 <Pressable
                   accessibilityRole="button"
@@ -350,7 +353,7 @@ function FarmMapScreen() {
                   hitSlop={8}
                   onPress={() => setSelectedFarmId(null)}
                   style={styles.closeButton}>
-                  <X color={colors.textMuted} size={18} />
+                  <X color="rgba(255,255,255,0.78)" size={18} />
                 </Pressable>
               </View>
               <View style={styles.detailStats}>
@@ -364,7 +367,7 @@ function FarmMapScreen() {
                 <View style={styles.stat}>
                   <Text style={styles.statLabel}>PRIMARY CROP</Text>
                   <View style={styles.cropValueRow}>
-                    <Sprout color={colors.primary} size={15} />
+                    <Sprout color={colors.sageBright} size={15} />
                     <Text style={styles.statValue} numberOfLines={1}>
                       {selectedFarm.primary_crop}
                     </Text>
@@ -391,7 +394,7 @@ function FarmMapScreen() {
                 {visibleFarms.length === 0
                   ? search
                     ? 'Try another farm name, municipality, or crop.'
-                    : 'Add a farm to see its approximate municipality on the map.'
+                    : 'Add a farm to see its municipality reference point on the map.'
                   : 'Select a marker to see farm details. Drag to explore Bohol.'}
               </Text>
               {visibleFarms.length === 0 && !isLoading && !loadError ? (
@@ -413,7 +416,7 @@ function FarmMapScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#E8ECE5',
+    backgroundColor: colors.forest,
   },
   map: {
     flex: 1,
@@ -422,6 +425,8 @@ const styles = StyleSheet.create({
   },
   topOverlay: {
     position: 'absolute',
+    zIndex: 3,
+    elevation: 3,
     top: spacing.md,
     left: spacing.md,
     right: spacing.md,
@@ -434,9 +439,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: 7,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.94)',
+    borderColor: 'rgba(255,255,255,0.96)',
     borderRadius: radii.pill,
-    backgroundColor: 'rgba(255,252,246,0.68)',
+    backgroundColor: 'rgba(249,247,239,0.82)',
     shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.09,
@@ -455,7 +460,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   searchBar: {
-    minHeight: 50,
+    minHeight: 52,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
@@ -463,7 +468,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.96)',
     borderRadius: 22,
-    backgroundColor: 'rgba(255,252,246,0.72)',
+    backgroundColor: 'rgba(249,247,239,0.84)',
     shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.11,
@@ -496,7 +501,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.92)',
     borderRadius: radii.pill,
-    backgroundColor: 'rgba(255,252,246,0.62)',
+    backgroundColor: 'rgba(249,247,239,0.78)',
     shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.07,
@@ -510,6 +515,8 @@ const styles = StyleSheet.create({
   },
   mapControls: {
     position: 'absolute',
+    zIndex: 4,
+    elevation: 4,
     top: '43%',
     right: 12,
     gap: 9,
@@ -522,7 +529,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.82)',
     borderRadius: 16,
-    backgroundColor: 'rgba(255,252,246,0.68)',
+    backgroundColor: 'rgba(249,247,239,0.82)',
     shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
@@ -539,7 +546,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.82)',
     borderRadius: radii.md,
-    backgroundColor: 'rgba(255,252,246,0.68)',
+    backgroundColor: 'rgba(249,247,239,0.82)',
     shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.12,
@@ -584,9 +591,11 @@ const styles = StyleSheet.create({
   },
   bottomOverlay: {
     position: 'absolute',
+    zIndex: 5,
+    elevation: 5,
     left: 14,
     right: 14,
-    bottom: 18,
+    bottom: 20,
     gap: 7,
   },
   notice: {
@@ -607,9 +616,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.86)',
-    borderRadius: radii.xl,
-    backgroundColor: 'rgba(255,252,247,0.78)',
+    borderColor: 'rgba(255,255,255,0.22)',
+    borderRadius: 28,
+    backgroundColor: 'rgba(16,41,31,0.93)',
     shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 5 },
     shadowOpacity: 0.13,
@@ -627,21 +636,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 15,
-    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: 'rgba(255,255,255,0.1)',
   },
   detailTitleGroup: {
     flex: 1,
     minWidth: 0,
   },
   detailName: {
-    color: colors.text,
+    color: colors.surface,
     fontSize: typography.body,
     fontWeight: '800',
   },
   detailLocation: {
     marginTop: 2,
-    color: colors.textMuted,
+    color: 'rgba(255,255,255,0.68)',
     fontSize: typography.caption,
+  },
+  detailReference: {
+    marginTop: 2,
+    color: colors.sageBright,
+    fontSize: 10,
+    fontWeight: '600',
   },
   closeButton: {
     width: 32,
@@ -649,7 +666,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.pill,
-    backgroundColor: colors.surfaceMuted,
+    backgroundColor: 'rgba(255,255,255,0.1)',
   },
   detailStats: {
     flexDirection: 'row',
@@ -657,7 +674,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
     paddingTop: spacing.sm,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
+    borderTopColor: 'rgba(255,255,255,0.18)',
   },
   stat: {
     flex: 1,
@@ -667,17 +684,17 @@ const styles = StyleSheet.create({
     width: StyleSheet.hairlineWidth,
     height: 34,
     marginHorizontal: spacing.sm,
-    backgroundColor: colors.border,
+    backgroundColor: 'rgba(255,255,255,0.2)',
   },
   statLabel: {
-    color: colors.textMuted,
+    color: 'rgba(255,255,255,0.58)',
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 0.7,
   },
   statValue: {
     marginTop: 3,
-    color: colors.text,
+    color: colors.surface,
     fontSize: typography.body,
     fontWeight: '700',
   },
@@ -692,10 +709,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: spacing.sm,
     borderRadius: 13,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.leaf,
   },
   openRecordsText: {
-    color: colors.surface,
+    color: '#FFFFFF',
     fontSize: typography.small,
     fontWeight: '700',
   },
@@ -733,13 +750,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   emptyTitle: {
-    color: colors.text,
+    color: colors.surface,
     fontSize: typography.body,
     fontWeight: '800',
   },
   emptyDescription: {
     marginTop: spacing.xs,
-    color: colors.textMuted,
+    color: 'rgba(255,255,255,0.7)',
     fontSize: typography.small,
     lineHeight: 20,
   },

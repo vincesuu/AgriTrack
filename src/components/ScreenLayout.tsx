@@ -1,7 +1,7 @@
 import type { PropsWithChildren } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, spacing, typography } from '../constants/theme';
+import { colors } from '../constants/theme';
 
 type ScreenLayoutProps = PropsWithChildren<{
   title: string;
@@ -33,39 +33,57 @@ function ScreenLayout({
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
       <ScrollView
+        className="flex-1"
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps={keyboardShouldPersistTaps}
         showsVerticalScrollIndicator={false}>
-        <View
-          style={[
-            styles.header,
-            isHome && styles.homeHeader,
-          ]}>
-          {greeting ? (
-            <Text
-              style={[
-                styles.greeting,
-                isHome && styles.homeGreeting,
-              ]}>
-              {greeting}
-            </Text>
-          ) : null}
-          <Text
-            style={[
-              styles.title,
-              isHome && styles.homeTitle,
-            ]}>
-            {title}
-          </Text>
-          <Text
-            style={[
-              styles.subtitle,
-              isHome && styles.homeSubtitle,
-            ]}>
-            {subtitle}
-          </Text>
+        <View className="flex-grow bg-background pb-10">
+          <View
+            className={
+              isHome
+                ? 'relative -mx-5 mb-6 overflow-hidden rounded-b-[34px] bg-forest px-5 pb-7 pt-6'
+                : 'relative mx-5 mb-6 mt-3 overflow-hidden rounded-[28px] border border-white/10 bg-forest px-5 py-5'
+            }>
+            <View
+              pointerEvents="none"
+              className="absolute -right-10 -top-14 h-44 w-44 rounded-full border border-white/10 bg-white/5"
+            />
+            <View
+              pointerEvents="none"
+              className="absolute -bottom-16 right-20 h-32 w-32 rounded-full border border-sage-bright/10 bg-sage-bright/5"
+            />
+            <View className={isHome ? 'relative px-1 pt-2' : 'relative'}>
+              {greeting ? (
+                <Text className="mb-2 text-[10px] font-bold tracking-[1.8px] text-sage-bright">
+                  {greeting}
+                </Text>
+              ) : null}
+              <Text
+                className={
+                  isHome
+                    ? 'text-[32px] font-extrabold tracking-tight text-white'
+                    : 'text-[28px] font-bold tracking-tight text-white'
+                }>
+                {title}
+              </Text>
+              <Text
+                className={
+                  isHome
+                    ? 'mt-2 max-w-[310px] text-sm leading-6 text-white/70'
+                    : 'mt-1 text-sm leading-5 text-white/70'
+                }>
+                {subtitle}
+              </Text>
+              <View className="mt-4 flex-row items-center gap-2">
+                <View className="h-1 w-8 rounded-full bg-sage-bright" />
+                <Text className="text-[9px] font-bold tracking-[1.4px] text-white/55">
+                  BOHOL · FARM MANAGEMENT
+                </Text>
+              </View>
+            </View>
+          </View>
+          <View className="px-5">{children}</View>
         </View>
-        {children}
       </ScrollView>
     </SafeAreaView>
   );
@@ -74,58 +92,10 @@ function ScreenLayout({
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: colors.forest,
   },
   content: {
     flexGrow: 1,
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.xxl,
-  },
-  header: {
-    marginBottom: spacing.xxl,
-  },
-  homeHeader: {
-    marginBottom: spacing.xl,
-    paddingHorizontal: spacing.xs,
-    paddingTop: spacing.sm,
-  },
-  greeting: {
-    marginBottom: spacing.xs,
-    color: colors.primary,
-    fontSize: typography.small,
-    fontWeight: '700',
-    letterSpacing: 0.3,
-  },
-  homeGreeting: {
-    color: colors.sageDark,
-    fontSize: typography.caption,
-    letterSpacing: 0.8,
-  },
-  title: {
-    color: colors.text,
-    fontSize: typography.title,
-    fontWeight: '700',
-    letterSpacing: -0.6,
-  },
-  homeTitle: {
-    maxWidth: 300,
-    color: colors.text,
-    fontSize: 30,
-    fontWeight: '800',
-    lineHeight: 36,
-    letterSpacing: -0.8,
-  },
-  subtitle: {
-    marginTop: spacing.xs,
-    color: colors.textMuted,
-    fontSize: typography.body,
-    lineHeight: 23,
-  },
-  homeSubtitle: {
-    maxWidth: 310,
-    marginTop: spacing.sm,
-    color: colors.textMuted,
   },
 });
 

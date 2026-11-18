@@ -72,6 +72,10 @@ jest.mock('../src/components/FarmSelector', () => {
   };
 });
 
+const RealFarmSelector = jest.requireActual<
+  typeof import('../src/components/FarmSelector')
+>('../src/components/FarmSelector').default;
+
 jest.mock('../src/components/CachedDataNotice', () => () => null);
 jest.mock('../src/components/FeatureIcon', () => {
   const ReactModule = require('react');
@@ -166,6 +170,43 @@ async function renderWeatherScreen(farms: FarmRecord[] = [carmenFarm]) {
   return renderer;
 }
 
+test('weather farm selector keeps the farm name and chevron on the value row', () => {
+  const farmWithPendingSync = { ...carmenFarm, syncStatus: 'pending' as const };
+  let renderer!: ReactTestRenderer.ReactTestRenderer;
+  ReactTestRenderer.act(() => {
+    renderer = ReactTestRenderer.create(
+      <RealFarmSelector
+        farms={[farmWithPendingSync]}
+        selectedFarmId={farmWithPendingSync.id}
+        onSelect={() => undefined}
+        variant="weather"
+      />,
+    );
+  });
+
+  const trigger = renderer.root.findByProps({
+    accessibilityLabel: `Farm: ${farmWithPendingSync.farm_name}`,
+  });
+  const valueRow = trigger.find(
+    node => node.props.style?.flexDirection === 'row',
+  );
+  expect(valueRow.findAll(
+    node => node.children.join('') === farmWithPendingSync.farm_name,
+  )).toHaveLength(1);
+  expect(valueRow.findAll(node => node.props.size === 20)).toHaveLength(1);
+  expect(trigger.findAll(
+    node => node.children.join('') === 'Forecast location',
+  )).toHaveLength(1);
+
+  expect(trigger.findAll(
+    node => node.children.join('') === 'Pending sync',
+  )).toHaveLength(0);
+  expect(renderer.root.findAll(
+    node => node.children.join('') === 'Pending sync',
+  )).toHaveLength(1);
+  ReactTestRenderer.act(() => renderer.unmount());
+});
+
 function findText(
   renderer: ReactTestRenderer.ReactTestRenderer,
   text: string,
@@ -189,6 +230,7 @@ test('shows loading while weather is pending and requests the selected municipal
   expect(getFarmWeather).toHaveBeenCalledWith(
     { latitude: 9.826, longitude: 124.2 },
     expect.any(AbortSignal),
+    'carmen|9.826|124.2',
   );
   expect(getFarmWeather).not.toHaveBeenCalledWith(
     { latitude: carmenFarm.latitude, longitude: carmenFarm.longitude },
@@ -224,6 +266,43 @@ test('shows an API error and retry starts a fresh weather request', async () => 
   await ReactTestRenderer.act(async () => renderer.unmount());
 });
 
+test('keeps the last successful weather visible when a refresh fails', async () => {
+  jest
+    .mocked(getFarmWeather)
+    .mockResolvedValueOnce(makeWeather(29))
+    .mockRejectedValueOnce(new Error('Network request failed.'));
+  const renderer = await renderWeatherScreen();
+
+  expect(findText(renderer, '29°C')).toHaveLength(1);
+  const refreshButton = renderer.root.findByProps({
+    accessibilityLabel: 'Refresh weather',
+  });
+  const refreshStyle = refreshButton.props.style({ pressed: false });
+  expect(refreshStyle).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ width: 44, height: 44 }),
+    ]),
+  );
+  expect(refreshButton.props.hitSlop).toBe(4);
+  await ReactTestRenderer.act(async () => {
+    refreshButton.props.onPress();
+    await Promise.resolve();
+    await new Promise<void>(resolve => setImmediate(() => resolve()));
+  });
+
+  expect(findText(renderer, '29°C')).toHaveLength(1);
+  expect(findText(renderer, 'Forecast didn’t update')).toHaveLength(1);
+  const forecastRowIds = renderer.root
+    .findAll(
+      node =>
+        typeof node.props.testID === 'string' &&
+        node.props.testID.startsWith('weather-forecast-row-'),
+    )
+    .map(node => String(node.props.testID));
+  expect(new Set(forecastRowIds).size).toBe(5);
+  await ReactTestRenderer.act(async () => renderer.unmount());
+});
+
 test('changing farms requests new municipality coordinates and stale responses cannot replace them', async () => {
   const carmenRequest = deferred<ReturnType<typeof makeWeather>>();
   const panglaoRequest = deferred<ReturnType<typeof makeWeather>>();
@@ -239,10 +318,12 @@ test('changing farms requests new municipality coordinates and stale responses c
       .props.onPress();
   });
 
+  expect(jest.mocked(getFarmWeather).mock.calls[0]?.[1]?.aborted).toBe(true);
   expect(getFarmWeather).toHaveBeenNthCalledWith(
     2,
     { latitude: 9.58, longitude: 123.75 },
     expect.any(AbortSignal),
+    'panglao|9.58|123.75',
   );
 
   await ReactTestRenderer.act(async () => {
@@ -277,6 +358,53 @@ test('changing farms requests new municipality coordinates and stale responses c
   expect(new Set(forecastRowIds).size).toBe(5);
   expect(findText(renderer, 'Today')).not.toHaveLength(0);
   await ReactTestRenderer.act(async () => renderer.unmount());
+});
+
+test('does not abort or duplicate an active request when farms share a location', async () => {
+  const secondCarmenFarm: FarmRecord = {
+    ...carmenFarm,
+    id: 'farm-carmen-secondary',
+    farm_name: 'Carmen Vegetable Farm',
+  };
+  const request = deferred<ReturnType<typeof makeWeather>>();
+  jest.mocked(getFarmWeather).mockReturnValue(request.promise);
+  const renderer = await renderWeatherScreen([
+    carmenFarm,
+    secondCarmenFarm,
+  ]);
+  const requestSignal = jest.mocked(getFarmWeather).mock.calls[0]?.[1];
+
+  await ReactTestRenderer.act(async () => {
+    renderer.root
+      .findByProps({
+        accessibilityLabel: 'Select farm: Carmen Vegetable Farm',
+      })
+      .props.onPress();
+  });
+
+  expect(getFarmWeather).toHaveBeenCalledTimes(1);
+  expect(requestSignal?.aborted).toBe(false);
+  expect(findText(renderer, 'Loading live weather for Carmen')).toHaveLength(1);
+
+  await ReactTestRenderer.act(async () => {
+    request.resolve(makeWeather(29));
+    await request.promise;
+  });
+  expect(findText(renderer, '29°C')).toHaveLength(1);
+  await ReactTestRenderer.act(async () => renderer.unmount());
+});
+
+test('aborts the active request after the screen is genuinely unmounted', async () => {
+  const request = deferred<ReturnType<typeof makeWeather>>();
+  jest.mocked(getFarmWeather).mockReturnValue(request.promise);
+  const renderer = await renderWeatherScreen();
+  const requestSignal = jest.mocked(getFarmWeather).mock.calls[0]?.[1];
+
+  await ReactTestRenderer.act(async () => renderer.unmount());
+  expect(requestSignal?.aborted).toBe(false);
+  await new Promise<void>(resolve => setTimeout(resolve, 120));
+
+  expect(requestSignal?.aborted).toBe(true);
 });
 
 test('shows an empty state and does not request weather when there are no farms', async () => {

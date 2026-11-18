@@ -29,6 +29,16 @@ export type FarmWeather = {
 
 type UnknownRecord = Record<string, unknown>;
 
+const WEATHER_REQUEST_TIMEOUT_MS = 15_000;
+const WEATHER_RETRY_DELAY_MS = 500;
+
+type InFlightWeatherRequest = {
+  promise: Promise<FarmWeather>;
+  signal?: AbortSignal;
+};
+
+const inFlightWeatherRequests = new Map<string, InFlightWeatherRequest>();
+
 function isRecord(value: unknown): value is UnknownRecord {
   return typeof value === 'object' && value !== null;
 }
@@ -225,14 +235,44 @@ function isValidCoordinate(coordinate: Coordinates): boolean {
   );
 }
 
-export async function getFarmWeather(
-  coordinates: Coordinates,
-  signal?: AbortSignal,
-): Promise<FarmWeather> {
-  if (!isValidCoordinate(coordinates)) {
-    throw new Error('A valid farm location is required to load weather.');
+function isTransientNetworkError(error: unknown): error is TypeError {
+  return (
+    error instanceof TypeError &&
+    /^Network request failed\b/i.test(error.message)
+  );
+}
+
+function createAbortError(): Error {
+  const error = new Error('Weather request was aborted.');
+  error.name = 'AbortError';
+  return error;
+}
+
+function waitBeforeRetry(signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.reject(createAbortError());
   }
 
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', handleAbort);
+      resolve();
+    }, WEATHER_RETRY_DELAY_MS);
+
+    const handleAbort = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', handleAbort);
+      reject(createAbortError());
+    };
+
+    signal?.addEventListener('abort', handleAbort, { once: true });
+  });
+}
+
+async function fetchFarmWeather(
+  coordinates: Coordinates,
+  signal: AbortSignal | undefined,
+): Promise<FarmWeather> {
   const query = new URLSearchParams({
     latitude: String(coordinates.latitude),
     longitude: String(coordinates.longitude),
@@ -245,35 +285,96 @@ export async function getFarmWeather(
     temperature_unit: 'celsius',
     wind_speed_unit: 'kmh',
   });
-  let response: Response;
-  try {
-    response = await fetch(
-      `https://api.open-meteo.com/v1/forecast?${query.toString()}`,
-      { signal },
-    );
-  } catch (error) {
+  const url = `https://api.open-meteo.com/v1/forecast?${query.toString()}`;
+
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
     if (signal?.aborted) {
-      throw error;
+      throw createAbortError();
     }
-    throw new Error(
-      `Network request failed${error instanceof Error ? `: ${error.message}` : ''}. Check your internet connection and try again.`,
+
+    const controller = new AbortController();
+    let timedOut = false;
+    const abortFromCaller = () => {
+      controller.abort();
+    };
+    signal?.addEventListener('abort', abortFromCaller, { once: true });
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, WEATHER_REQUEST_TIMEOUT_MS);
+
+    let response: Response;
+    try {
+      response = await fetch(url, { signal: controller.signal });
+    } catch (error) {
+      if (signal?.aborted) {
+        throw error;
+      }
+      if (timedOut) {
+        const timeoutError = new Error(
+          'Weather request timed out. Check your connection and try again.',
+        );
+        throw timeoutError;
+      }
+      if (isTransientNetworkError(error) && attempt === 1) {
+        await waitBeforeRetry(signal);
+        continue;
+      }
+      if (error instanceof TypeError) {
+        throw new Error(
+          `Network request failed${error.message ? `: ${error.message}` : ''}. Check your internet connection and try again.`,
+        );
+      }
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+      signal?.removeEventListener('abort', abortFromCaller);
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        `Weather service returned HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''}.`,
+      );
+    }
+
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      throw new Error(
+        `Weather response JSON could not be parsed${error instanceof Error ? `: ${error.message}` : ''}.`,
+      );
+    }
+
+    return parseWeatherResponse(payload);
+  }
+
+  throw new Error('Weather request failed after one retry.');
+}
+
+export function getFarmWeather(
+  coordinates: Coordinates,
+  signal?: AbortSignal,
+  requestKey = `${coordinates.latitude}|${coordinates.longitude}`,
+): Promise<FarmWeather> {
+  if (!isValidCoordinate(coordinates)) {
+    return Promise.reject(
+      new Error('A valid farm location is required to load weather.'),
     );
   }
 
-  if (!response.ok) {
-    throw new Error(
-      `Weather service returned HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''}.`,
-    );
+  const existing = inFlightWeatherRequests.get(requestKey);
+  if (existing && !existing.signal?.aborted) {
+    return existing.promise;
   }
 
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch (error) {
-    throw new Error(
-      `Weather response JSON could not be parsed${error instanceof Error ? `: ${error.message}` : ''}.`,
-    );
-  }
-
-  return parseWeatherResponse(payload);
+  const promise = fetchFarmWeather(coordinates, signal).finally(
+    () => {
+      if (inFlightWeatherRequests.get(requestKey)?.promise === promise) {
+        inFlightWeatherRequests.delete(requestKey);
+      }
+    },
+  );
+  inFlightWeatherRequests.set(requestKey, { promise, signal });
+  return promise;
 }

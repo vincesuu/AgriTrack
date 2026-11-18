@@ -3,17 +3,25 @@ import { Sprout, Wheat } from 'lucide-react-native';
 import { colors, radii } from '../constants/theme';
 
 type FarmIllustrationProps = {
-  variant?: 'hero' | 'compact';
+  variant?: 'hero' | 'compact' | 'entry' | 'auth';
 };
 
 function FarmIllustration({ variant = 'hero' }: FarmIllustrationProps) {
+  const isLarge = variant === 'hero' || variant === 'entry';
+
   return (
     <View
       accessible
       accessibilityLabel="Illustration of Bohol farmland, crop rows, and a small farm building"
       style={[
         styles.artboard,
-        variant === 'compact' ? styles.compact : styles.hero,
+        variant === 'compact'
+          ? styles.compact
+          : variant === 'entry'
+            ? styles.entry
+            : variant === 'auth'
+              ? styles.auth
+              : styles.hero,
       ]}>
       <View style={styles.sun} />
       <View style={styles.cloudOne} />
@@ -35,8 +43,8 @@ function FarmIllustration({ variant = 'hero' }: FarmIllustrationProps) {
       <View style={styles.rowTwo} />
       <View style={styles.rowThree} />
       <View style={styles.rowFour} />
-      <Sprout color="#F4F8E9" size={variant === 'hero' ? 36 : 26} style={styles.sproutOne} />
-      <Wheat color="#DCE9B9" size={variant === 'hero' ? 30 : 22} style={styles.sproutTwo} />
+      <Sprout color="#F4F8E9" size={isLarge ? 32 : 23} style={styles.sproutOne} />
+      <Wheat color="#DCE9B9" size={isLarge ? 27 : 20} style={styles.sproutTwo} />
       <View style={styles.locationPill}>
         <View style={styles.locationDot} />
       </View>
@@ -57,6 +65,13 @@ const styles = StyleSheet.create({
   },
   compact: {
     height: 154,
+    borderRadius: radii.lg,
+  },
+  entry: {
+    height: 188,
+  },
+  auth: {
+    height: 112,
     borderRadius: radii.lg,
   },
   sun: {

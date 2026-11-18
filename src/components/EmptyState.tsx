@@ -1,6 +1,6 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Sprout } from 'lucide-react-native';
-import { colors, radii, spacing, typography } from '../constants/theme';
+import { colors } from '../constants/theme';
 
 type EmptyStateProps = {
   title: string;
@@ -9,49 +9,16 @@ type EmptyStateProps = {
 
 function EmptyState({ title, description }: EmptyStateProps) {
   return (
-    <View style={styles.container}>
-      <View style={styles.marker}>
+    <View className="items-center rounded-[28px] border border-white/90 bg-white/80 px-6 py-8 shadow-sm">
+      <View className="mb-3 h-12 w-12 items-center justify-center rounded-2xl bg-primary-soft">
         <Sprout color={colors.primary} size={20} strokeWidth={1.8} />
       </View>
-      <Text style={styles.title}>{title}</Text>
-      <Text style={styles.description}>{description}</Text>
+      <Text className="text-center text-base font-bold text-text">{title}</Text>
+      <Text className="mt-2 max-w-[300px] text-center text-sm leading-5 text-muted">
+        {description}
+      </Text>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    alignItems: 'center',
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.xl,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    backgroundColor: colors.surface,
-  },
-  marker: {
-    width: 38,
-    height: 38,
-    marginBottom: spacing.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.pill,
-    backgroundColor: colors.primarySoft,
-  },
-  title: {
-    color: colors.text,
-    fontSize: typography.body,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  description: {
-    maxWidth: 300,
-    marginTop: spacing.sm,
-    color: colors.textMuted,
-    fontSize: typography.small,
-    lineHeight: 21,
-    textAlign: 'center',
-  },
-});
 
 export default EmptyState;

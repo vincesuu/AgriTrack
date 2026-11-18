@@ -601,14 +601,14 @@ function ProblemsScreen() {
       ) : null}
 
       {isFormOpen ? (
-        <View style={styles.form}>
-          <View style={styles.formHeader}>
+        <View className="mb-6 overflow-hidden rounded-[30px] border border-white/90 bg-white/85 p-5 shadow-md">
+          <View className="-mx-5 -mt-5 mb-5 flex-row items-center gap-3 bg-forest p-5">
             <FeatureIcon icon={Bug} />
             <View style={styles.formHeadingText}>
-              <Text style={styles.formTitle}>
+              <Text className="text-base font-bold text-white">
                 {editingProblemId ? 'Edit field report' : 'Report a problem'}
               </Text>
-              <Text style={styles.formSubtitle}>
+              <Text className="mt-1 text-xs leading-5 text-white/70">
                 Capture what you observed and where it affects a crop.
               </Text>
             </View>
@@ -690,7 +690,7 @@ function ProblemsScreen() {
               placeholder="YYYY-MM-DD"
               placeholderTextColor={colors.textMuted}
               returnKeyType="next"
-              style={styles.input}
+              className="mb-3 min-h-[52px] rounded-2xl border border-line bg-background px-4 text-sm text-text"
               value={formValues.observedDate}
             />
             <Text style={styles.dateHint}>Use year-month-day (YYYY-MM-DD).</Text>
@@ -706,7 +706,8 @@ function ProblemsScreen() {
               onChangeText={value => updateFormValue('description', value)}
               placeholder="Describe what you observed in the field"
               placeholderTextColor={colors.textMuted}
-              style={[styles.input, styles.descriptionInput]}
+              className="min-h-[112px] rounded-2xl border border-line bg-background px-4 pt-3 text-sm text-text"
+              style={styles.descriptionInput}
               textAlignVertical="top"
               value={formValues.description}
             />
@@ -978,7 +979,7 @@ function OptionButtons<T extends string>({
             onPress={() => onSelect(option)}
             style={({ pressed }) => [
               styles.optionButton,
-              isSelected && styles.optionSelected,
+              isSelected && variant !== 'severity' && styles.optionSelected,
               isSelected &&
                 variant === 'severity' &&
                 option === 'High' &&
@@ -1002,7 +1003,13 @@ function OptionButtons<T extends string>({
             ]}>
             {OptionIcon ? (
               <OptionIcon
-                color={isSelected ? colors.primary : colors.sageDark}
+                color={
+                  isSelected && variant !== 'severity'
+                    ? colors.sageBright
+                    : isSelected
+                      ? colors.primary
+                      : colors.sageDark
+                }
                 size={16}
                 strokeWidth={1.9}
               />
@@ -1010,7 +1017,9 @@ function OptionButtons<T extends string>({
             <Text
               style={[
                 styles.optionText,
-                isSelected && styles.optionTextSelected,
+                isSelected &&
+                  variant !== 'severity' &&
+                  styles.optionTextSelected,
                 isSelected &&
                   variant === 'severity' &&
                   option === 'Critical' &&
@@ -1377,8 +1386,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   filterSelected: {
-    borderColor: 'rgba(40, 84, 60, 0.32)',
-    backgroundColor: colors.primarySoft,
+    borderColor: colors.forest,
+    backgroundColor: colors.forest,
   },
   filterText: {
     color: colors.textMuted,
@@ -1386,7 +1395,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   filterTextSelected: {
-    color: colors.primary,
+    color: colors.surface,
     fontWeight: '700',
   },
   filterCount: {
@@ -1396,7 +1405,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   filterCountSelected: {
-    color: colors.primary,
+    color: colors.sageBright,
     fontWeight: '700',
   },
   reportCard: {

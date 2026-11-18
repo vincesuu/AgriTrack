@@ -3,7 +3,13 @@ import type { StyleProp, ViewStyle } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { colors, radii } from '../constants/theme';
 
-type FeatureIconTone = 'green' | 'earth' | 'amber' | 'danger' | 'inverse';
+type FeatureIconTone =
+  | 'green'
+  | 'earth'
+  | 'amber'
+  | 'danger'
+  | 'inverse'
+  | 'nav';
 
 type FeatureIconProps = {
   icon: LucideIcon;
@@ -38,9 +44,14 @@ const toneStyles: Record<
     color: colors.danger,
   },
   inverse: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-    color: colors.surface,
+    backgroundColor: colors.leaf,
+    borderColor: colors.leaf,
+    color: '#FFFFFF',
+  },
+  nav: {
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderColor: 'rgba(255,255,255,0.12)',
+    color: 'rgba(255,255,255,0.75)',
   },
 };
 

@@ -9,6 +9,7 @@ type IconProps = {
 const Icon = (_props: IconProps) => null;
 
 export const Cloud = Icon;
+export const ArrowRight = Icon;
 export const CloudDrizzle = Icon;
 export const CloudLightning = Icon;
 export const CloudRain = Icon;
@@ -36,6 +37,7 @@ export const Layers = Icon;
 export const LogOut = Icon;
 export const Maximize = Icon;
 export const MapPin = Icon;
+export const Map = Icon;
 export const NotebookPen = Icon;
 export const Pencil = Icon;
 export const Phone = Icon;

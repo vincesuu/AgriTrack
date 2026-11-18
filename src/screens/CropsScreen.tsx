@@ -647,14 +647,14 @@ function CropsScreen() {
       ) : null}
 
       {isFormOpen ? (
-        <View style={styles.form}>
-          <View style={styles.formHeader}>
+        <View className="mb-6 overflow-hidden rounded-[30px] border border-white/90 bg-white/85 p-5 shadow-md">
+          <View className="-mx-5 -mt-5 mb-5 flex-row items-center gap-3 bg-forest p-5">
             <FeatureIcon icon={Sprout} />
             <View style={styles.formHeadingText}>
-              <Text style={styles.formTitle}>
+              <Text className="text-base font-bold text-white">
                 {editingCropId ? 'Edit crop details' : 'Add a crop'}
               </Text>
-              <Text style={styles.formSubtitle}>
+              <Text className="mt-1 text-xs leading-5 text-white/70">
                 Record its farm, growing stage and key dates.
               </Text>
             </View>
@@ -680,7 +680,7 @@ function CropsScreen() {
               placeholder="For example, palay"
               placeholderTextColor={colors.textMuted}
               returnKeyType="next"
-              style={styles.input}
+              className="mb-3 min-h-[52px] rounded-2xl border border-line bg-background px-4 text-sm text-text"
               value={formValues.cropName}
             />
 
@@ -692,7 +692,7 @@ function CropsScreen() {
               placeholder="Optional"
               placeholderTextColor={colors.textMuted}
               returnKeyType="next"
-              style={styles.input}
+              className="mb-3 min-h-[52px] rounded-2xl border border-line bg-background px-4 text-sm text-text"
               value={formValues.variety}
             />
           </View>
@@ -753,7 +753,7 @@ function CropsScreen() {
                 placeholder="YYYY-MM-DD"
                 placeholderTextColor={colors.textMuted}
                 returnKeyType="next"
-                style={styles.input}
+                className="mb-3 min-h-[52px] rounded-2xl border border-line bg-background px-4 text-sm text-text"
                 value={formValues.plantingDate}
               />
 
@@ -767,7 +767,8 @@ function CropsScreen() {
                 placeholder="YYYY-MM-DD"
                 placeholderTextColor={colors.textMuted}
                 returnKeyType="next"
-                style={[styles.input, styles.lastFieldInput]}
+                className="mb-3 min-h-[52px] rounded-2xl border border-line bg-background px-4 text-sm text-text"
+                style={styles.lastFieldInput}
                 value={formValues.expectedHarvestDate}
               />
             </View>
@@ -790,7 +791,8 @@ function CropsScreen() {
               onChangeText={value => updateFormValue('notes', value)}
               placeholder="Add useful details about this crop"
               placeholderTextColor={colors.textMuted}
-              style={[styles.input, styles.notesInput]}
+              className="min-h-[96px] rounded-2xl border border-line bg-background px-4 pt-3 text-sm text-text"
+              style={styles.notesInput}
               textAlignVertical="top"
               value={formValues.notes}
             />
@@ -1100,8 +1102,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   statusSelected: {
-    borderColor: 'rgba(40, 84, 60, 0.35)',
-    backgroundColor: colors.primarySoft,
+    borderColor: colors.forest,
+    backgroundColor: colors.forest,
     elevation: 1,
   },
   statusPressed: {
@@ -1113,7 +1115,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   statusTextSelected: {
-    color: colors.primary,
+    color: colors.surface,
     fontWeight: '700',
   },
   dateGroup: {

@@ -419,14 +419,14 @@ function FarmsScreen() {
       ) : null}
 
       {isFormOpen ? (
-        <View style={styles.form}>
-          <View style={styles.formHeader}>
+        <View className="mb-6 overflow-hidden rounded-[30px] border border-white/90 bg-white/85 p-5 shadow-md">
+          <View className="-mx-5 -mt-5 mb-5 flex-row items-center gap-3 bg-forest p-5">
             <FeatureIcon icon={Tractor} />
             <View style={styles.formHeadingText}>
-              <Text style={styles.formTitle}>
+              <Text className="text-base font-bold text-white">
                 {editingFarmId ? 'Edit farm details' : 'Set up a farm'}
               </Text>
-              <Text style={styles.formSubtitle}>
+              <Text className="mt-1 text-xs leading-5 text-white/70">
                 Add the essentials for your farm record.
               </Text>
             </View>
@@ -442,7 +442,7 @@ function FarmsScreen() {
               placeholder="Enter a farm name"
               placeholderTextColor={colors.textMuted}
               returnKeyType="next"
-              style={styles.input}
+              className="mb-3 min-h-[52px] rounded-2xl border border-line bg-background px-4 text-sm text-text"
               value={formValues.farmName}
             />
 
@@ -465,7 +465,8 @@ function FarmsScreen() {
                 placeholder="For example, 2.5"
                 placeholderTextColor={colors.textMuted}
                 returnKeyType="next"
-                style={[styles.input, styles.areaInput]}
+                className="mb-3 min-h-[52px] rounded-2xl border border-line bg-background px-4 pr-14 text-sm text-text"
+                style={styles.areaInput}
                 value={formValues.areaHectares}
               />
               <Text style={styles.areaUnit}>ha</Text>
@@ -479,7 +480,7 @@ function FarmsScreen() {
               placeholder="For example, palay"
               placeholderTextColor={colors.textMuted}
               returnKeyType="next"
-              style={styles.input}
+              className="mb-3 min-h-[52px] rounded-2xl border border-line bg-background px-4 text-sm text-text"
               value={formValues.primaryCrop}
             />
           </View>
@@ -548,12 +549,22 @@ function FarmsScreen() {
               isLast={index === farms.length - 1}
               variant="card">
               <View style={styles.farmHeading}>
-                <FeatureIcon
-                  icon={Tractor}
-                  size={42}
-                  iconSize={22}
-                />
-                <Text style={styles.farmName}>{farm.farm_name}</Text>
+                <View style={styles.farmIdentity}>
+                  <FeatureIcon icon={Tractor} size={42} iconSize={22} />
+                  <View style={styles.farmTitleBlock}>
+                    <Text style={styles.farmName}>{farm.farm_name}</Text>
+                    <View style={styles.locationRow}>
+                      <MapPin
+                        color={colors.sageDark}
+                        size={14}
+                        strokeWidth={2}
+                      />
+                      <Text style={styles.location}>
+                        {farm.municipality}, Bohol
+                      </Text>
+                    </View>
+                  </View>
+                </View>
                 <View style={styles.areaSummary}>
                   <LandPlot color={colors.earth} size={15} strokeWidth={2} />
                   <Text style={styles.area}>{farm.area_hectares}</Text>
@@ -572,12 +583,6 @@ function FarmsScreen() {
                   tone={farm.syncStatus === 'failed' ? 'amber' : 'green'}
                 />
               ) : null}
-              <View style={styles.locationRow}>
-                <MapPin color={colors.sageDark} size={16} strokeWidth={2} />
-                <Text style={styles.location}>
-                  {farm.municipality}, Bohol
-                </Text>
-              </View>
               <View style={styles.cropRow}>
                 <Sprout color={colors.earth} size={17} strokeWidth={2} />
                 <Text style={styles.cropLabel}>Primary crop</Text>
@@ -815,25 +820,36 @@ const styles = StyleSheet.create({
   },
   farmHeading: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: spacing.md,
   },
-  farmName: {
+  farmIdentity: {
     flex: 1,
-    flexShrink: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  farmTitleBlock: {
+    flex: 1,
+    minWidth: 0,
+  },
+  farmName: {
     color: colors.text,
-    fontSize: typography.subtitle,
+    fontSize: typography.body,
     fontWeight: '700',
-    lineHeight: 25,
-    letterSpacing: -0.25,
+    lineHeight: 22,
   },
   areaSummary: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
     flexShrink: 0,
-    paddingLeft: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radii.md,
+    backgroundColor: colors.earthLight,
   },
   area: {
     color: colors.earth,
@@ -847,9 +863,9 @@ const styles = StyleSheet.create({
   },
   locationRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: spacing.xs,
-    marginTop: spacing.sm,
+    marginTop: spacing.xs,
   },
   location: {
     flex: 1,

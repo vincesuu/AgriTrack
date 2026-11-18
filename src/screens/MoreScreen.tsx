@@ -66,7 +66,7 @@ function MoreScreen() {
       subtitle="Useful tools for conditions in the field, crop health, and your account."
       keyboardShouldPersistTaps="handled">
       <View className="mb-5 mt-1">
-        <Text className="mb-2 text-xs font-bold tracking-widest text-sage">
+      <Text className="mb-2 text-[10px] font-extrabold tracking-[1.7px] text-sage">
           FIELD TOOLKIT
         </Text>
         <Text className="text-xl font-bold tracking-tight text-forest">
@@ -84,12 +84,12 @@ function MoreScreen() {
             accessibilityLabel={`${destination.title}. ${destination.description}`}
             accessibilityHint={`Opens ${destination.title}`}
             onPress={() => navigation.navigate(destination.route)}
-            className="min-h-[88px] flex-row items-center rounded-2xl border border-line bg-white/90 px-4 py-4 shadow-sm"
+            className="min-h-[96px] flex-row items-center rounded-[26px] border border-white/15 bg-forest-light px-4 py-4 shadow-md"
             style={({ pressed }) =>
               pressed
                 ? {
-                    borderColor: 'rgba(40,84,60,0.22)',
-                    backgroundColor: 'rgba(229,238,228,0.94)',
+                    borderColor: 'rgba(199,221,189,0.45)',
+                    backgroundColor: '#1D4934',
                   }
                 : undefined
             }>
@@ -100,15 +100,15 @@ function MoreScreen() {
               tone={destination.tone}
             />
             <View className="min-w-0 flex-1 px-3">
-              <Text className="text-base font-bold text-forest">
+              <Text className="text-base font-bold text-white">
                 {destination.title}
               </Text>
-              <Text className="mt-1 text-sm leading-5 text-muted">
+              <Text className="mt-1 text-sm leading-5 text-white/70">
                 {destination.description}
               </Text>
             </View>
-            <View className="h-8 w-8 items-center justify-center rounded-full bg-sage-light">
-              <ChevronRight color="#58745B" size={18} />
+            <View className="h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/10">
+              <ChevronRight color="#D9E8CB" size={18} />
             </View>
           </Pressable>
         ))}

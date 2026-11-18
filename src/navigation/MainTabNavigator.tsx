@@ -30,7 +30,7 @@ function HomeTabIcon({ focused }: TabIconProps) {
       icon={House}
       size={44}
       iconSize={22}
-      tone={focused ? 'inverse' : 'green'}
+      tone={focused ? 'inverse' : 'nav'}
     />
   );
 }
@@ -41,7 +41,7 @@ function FarmsTabIcon({ focused }: TabIconProps) {
       icon={Tractor}
       size={44}
       iconSize={22}
-      tone={focused ? 'inverse' : 'green'}
+      tone={focused ? 'inverse' : 'nav'}
     />
   );
 }
@@ -52,7 +52,7 @@ function CropsTabIcon({ focused }: TabIconProps) {
       icon={Sprout}
       size={44}
       iconSize={22}
-      tone={focused ? 'inverse' : 'green'}
+      tone={focused ? 'inverse' : 'nav'}
     />
   );
 }
@@ -63,7 +63,7 @@ function ActivitiesTabIcon({ focused }: TabIconProps) {
       icon={ClipboardList}
       size={44}
       iconSize={22}
-      tone={focused ? 'inverse' : 'green'}
+      tone={focused ? 'inverse' : 'nav'}
     />
   );
 }
@@ -74,7 +74,7 @@ function MoreTabIcon({ focused }: TabIconProps) {
       icon={LayoutGrid}
       size={44}
       iconSize={21}
-      tone={focused ? 'inverse' : 'green'}
+      tone={focused ? 'inverse' : 'nav'}
     />
   );
 }
@@ -86,38 +86,38 @@ function MainTabNavigator() {
         screenOptions={{
           headerShown: false,
           tabBarShowLabel: true,
-          tabBarActiveTintColor: colors.primary,
-          tabBarInactiveTintColor: colors.textMuted,
+          tabBarActiveTintColor: colors.sageBright,
+          tabBarInactiveTintColor: 'rgba(255,255,255,0.68)',
           tabBarStyle: {
-            minHeight: 68,
+            minHeight: 76,
             marginHorizontal: spacing.md,
             marginBottom: spacing.sm,
             paddingHorizontal: spacing.sm,
             paddingTop: spacing.xs,
-            paddingBottom: spacing.xs,
+            paddingBottom: spacing.sm,
             borderWidth: 1,
             borderTopWidth: 1,
-            borderColor: colors.border,
-            borderRadius: 20,
-            backgroundColor: colors.surface,
-            elevation: 5,
-            shadowColor: colors.forest,
-            shadowOffset: { width: 0, height: 3 },
-            shadowOpacity: 0.07,
-            shadowRadius: 9,
+            borderColor: 'rgba(255,255,255,0.16)',
+            borderRadius: 26,
+            backgroundColor: colors.forestDeep,
+            elevation: 12,
+            shadowColor: colors.forestDeep,
+            shadowOffset: { width: 0, height: 6 },
+            shadowOpacity: 0.25,
+            shadowRadius: 16,
           },
           tabBarItemStyle: {
             flex: 1,
             marginHorizontal: 1,
-            marginVertical: 2,
-            borderRadius: 14,
+            marginVertical: 3,
+            borderRadius: 18,
           },
-          tabBarActiveBackgroundColor: 'transparent',
+          tabBarActiveBackgroundColor: 'rgba(255,255,255,0.08)',
           tabBarIconStyle: { marginTop: 1 },
           tabBarLabelStyle: {
             marginBottom: 1,
             fontSize: 10,
-            fontWeight: '600',
+            fontWeight: '700',
           },
           tabBarLabelPosition: 'below-icon',
         }}>

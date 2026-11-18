@@ -121,7 +121,7 @@ test('requests the Sierra Bullones forecast in Philippine time', async () => {
 });
 
 test('rejects unsuccessful and malformed weather responses', async () => {
-  jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+  const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
     ok: false,
     status: 503,
     statusText: 'Service Unavailable',
@@ -130,6 +130,7 @@ test('rejects unsuccessful and malformed weather responses', async () => {
   await expect(
     getFarmWeather({ latitude: 9.826, longitude: 124.2 }),
   ).rejects.toThrow('Weather service returned HTTP 503 Service Unavailable.');
+  expect(fetchMock).toHaveBeenCalledTimes(1);
 
   jest.restoreAllMocks();
   jest.spyOn(globalThis, 'fetch').mockResolvedValue({
@@ -176,12 +177,57 @@ test('accepts longer forecasts and returns exactly the first five days', async (
 });
 
 test('reports network failures with the underlying reason', async () => {
-  jest
+  const fetchMock = jest
     .spyOn(globalThis, 'fetch')
     .mockRejectedValue(new TypeError('Network request failed'));
   await expect(
     getFarmWeather({ latitude: 9.826, longitude: 124.2 }),
   ).rejects.toThrow('Network request failed: Network request failed.');
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+test('retries one transient network failure and returns five forecast days', async () => {
+  const fetchMock = jest
+    .spyOn(globalThis, 'fetch')
+    .mockRejectedValueOnce(new TypeError('Network request failed'))
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => makeOpenMeteoResponse(),
+    } as Response);
+
+  const result = await getFarmWeather(
+    { latitude: 9.826, longitude: 124.2 },
+    undefined,
+    'carmen|9.826|124.2',
+  );
+
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(result.daily).toHaveLength(5);
+});
+
+test('deduplicates simultaneous requests for the same location key', async () => {
+  const payload = makeOpenMeteoResponse();
+  let resolveResponse!: (response: Response) => void;
+  const responsePromise = new Promise<Response>(resolve => {
+    resolveResponse = resolve;
+  });
+  const fetchMock = jest
+    .spyOn(globalThis, 'fetch')
+    .mockReturnValue(responsePromise);
+  const coordinates = { latitude: 9.826, longitude: 124.2 };
+  const requestKey = 'carmen|9.826|124.2';
+  const firstRequest = getFarmWeather(coordinates, undefined, requestKey);
+  const secondRequest = getFarmWeather(coordinates, undefined, requestKey);
+
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  resolveResponse({
+    ok: true,
+    json: async () => payload,
+  } as Response);
+  const results = await Promise.all([firstRequest, secondRequest]);
+
+  expect(results[0].daily).toHaveLength(5);
+  expect(results[1]).toBe(results[0]);
 });
 
 test('uses the Sierra Bullones municipality coordinates', () => {

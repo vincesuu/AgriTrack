@@ -109,7 +109,7 @@ function App() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={session ? 'light-content' : 'dark-content'} />
       {isLoading ? (
         <View style={styles.loading}>
           <ActivityIndicator color={colors.primary} />
@@ -121,7 +121,6 @@ function App() {
         <AuthEntryScreen
           mode={authScreen}
           initialError={sessionError}
-          onGetStarted={() => setAuthScreen('choice')}
           onOpenLogin={() => setAuthScreen('login')}
           onOpenRegister={() => setAuthScreen('register')}
         />

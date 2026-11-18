@@ -577,14 +577,14 @@ function ActivityScreen() {
       ) : null}
 
       {isFormOpen ? (
-        <View style={styles.form}>
-          <View style={styles.formHeader}>
+        <View className="mb-6 overflow-hidden rounded-[30px] border border-white/90 bg-white/85 p-5 shadow-md">
+          <View className="-mx-5 -mt-5 mb-5 flex-row items-center gap-3 bg-forest p-5">
             <FeatureIcon icon={ClipboardList} />
             <View style={styles.formHeadingText}>
-              <Text style={styles.formTitle}>
+              <Text className="text-base font-bold text-white">
                 {editingActivityId ? 'Edit activity' : 'Log farm activity'}
               </Text>
-              <Text style={styles.formSubtitle}>
+              <Text className="mt-1 text-xs leading-5 text-white/70">
                 Keep a clear record of the work completed.
               </Text>
             </View>
@@ -654,7 +654,7 @@ function ActivityScreen() {
                       isMutationInProgress && styles.disabled,
                     ]}>
                     <ActivityIcon
-                      color={selected ? colors.primary : colors.sageDark}
+                      color={selected ? colors.sageBright : colors.sageDark}
                       size={16}
                       strokeWidth={1.9}
                     />
@@ -686,7 +686,7 @@ function ActivityScreen() {
                 placeholder="YYYY-MM-DD"
                 placeholderTextColor={colors.textMuted}
                 returnKeyType="next"
-                style={styles.input}
+                className="mb-3 min-h-[52px] rounded-2xl border border-line bg-background px-4 text-sm text-text"
                 value={formValues.activityDate}
               />
               <Text style={styles.dateHint}>Use year-month-day (YYYY-MM-DD).</Text>
@@ -706,7 +706,8 @@ function ActivityScreen() {
               onChangeText={value => updateFormValue('notes', value)}
               placeholder="Add observations or details about this work"
               placeholderTextColor={colors.textMuted}
-              style={[styles.input, styles.notesInput]}
+              className="min-h-[96px] rounded-2xl border border-line bg-background px-4 pt-3 text-sm text-text"
+              style={styles.notesInput}
               textAlignVertical="top"
               value={formValues.notes}
             />
@@ -1056,8 +1057,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   typeSelected: {
-    borderColor: 'rgba(40, 84, 60, 0.35)',
-    backgroundColor: colors.primarySoft,
+    borderColor: colors.forest,
+    backgroundColor: colors.forest,
     elevation: 1,
   },
   typePressed: {
@@ -1069,7 +1070,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   typeTextSelected: {
-    color: colors.primary,
+    color: colors.surface,
     fontWeight: '700',
   },
   dateGroup: {

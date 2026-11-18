@@ -1,6 +1,5 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, Text } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
-import { colors, radii, spacing, typography } from '../constants/theme';
 import FeatureIcon from './FeatureIcon';
 
 type QuickActionButtonProps = {
@@ -15,37 +14,21 @@ function QuickActionButton({ label, icon: Icon, onPress }: QuickActionButtonProp
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-      <FeatureIcon icon={Icon} size={36} iconSize={19} />
-      <Text style={styles.label}>{label}</Text>
+      className="min-h-[96px] flex-grow basis-[29%] items-center justify-center gap-2 rounded-[24px] border border-white/15 bg-forest px-2 py-4 shadow-md"
+      style={({ pressed }) =>
+        pressed
+          ? {
+              borderColor: 'rgba(199,221,189,0.5)',
+              backgroundColor: '#24543B',
+            }
+          : undefined
+      }>
+      <FeatureIcon icon={Icon} size={40} iconSize={19} tone="inverse" />
+      <Text className="text-center text-xs font-bold leading-4 text-white">
+        {label}
+      </Text>
     </Pressable>
   );
 }
-
-const styles = StyleSheet.create({
-  button: {
-    minHeight: 62,
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.xs,
-    paddingVertical: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
-  },
-  pressed: {
-    backgroundColor: colors.primarySoft,
-  },
-  label: {
-    color: colors.text,
-    fontSize: typography.caption,
-    fontWeight: '700',
-    lineHeight: 16,
-    textAlign: 'center',
-  },
-});
 
 export default QuickActionButton;

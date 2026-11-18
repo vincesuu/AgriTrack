@@ -1,5 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { colors, spacing, typography } from '../constants/theme';
+import { Text, View } from 'react-native';
 
 type SectionHeadingProps = {
   title: string;
@@ -8,29 +7,18 @@ type SectionHeadingProps = {
 
 function SectionHeading({ title, detail }: SectionHeadingProps) {
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>{title}</Text>
-      {detail ? <Text style={styles.detail}>{detail}</Text> : null}
+    <View className="mb-4 flex-row items-start gap-3">
+      <View className="mt-1 h-8 w-1 rounded-full bg-leaf" />
+      <View className="flex-1">
+        <Text className="text-[19px] font-bold tracking-tight text-forest">
+          {title}
+        </Text>
+        {detail ? (
+          <Text className="mt-1 text-sm leading-5 text-muted">{detail}</Text>
+        ) : null}
+      </View>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    marginBottom: spacing.md,
-  },
-  title: {
-    color: colors.text,
-    fontSize: typography.subtitle,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-  },
-  detail: {
-    marginTop: spacing.xs,
-    color: colors.textMuted,
-    fontSize: typography.small,
-    lineHeight: 20,
-  },
-});
 
 export default SectionHeading;

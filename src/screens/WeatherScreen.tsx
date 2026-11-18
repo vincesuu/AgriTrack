@@ -44,6 +44,18 @@ type WeatherLocation = {
   accuracyLabel: string;
 };
 
+type ActiveWeatherRequest = {
+  id: number;
+  key: string;
+  refreshVersion: number;
+  controller: AbortController;
+};
+
+type StoredWeather = {
+  key: string;
+  data: FarmWeather;
+};
+
 function resolveWeatherLocation(
   municipality: FarmRecord['municipality'],
 ): WeatherLocation | null {
@@ -53,7 +65,7 @@ function resolveWeatherLocation(
   }
   return {
     coordinates,
-    accuracyLabel: 'Approximate municipality-level location',
+    accuracyLabel: 'Municipality reference point',
   };
 }
 
@@ -107,14 +119,29 @@ function WeatherScreen() {
   const [farms, setFarms] = useState<FarmRecord[]>([]);
   const [selectedFarmId, setSelectedFarmId] = useState<string | null>(null);
   const [isFocused, setIsFocused] = useState(false);
+  const [focusEpoch, setFocusEpoch] = useState(0);
   const [isLoadingFarms, setIsLoadingFarms] = useState(true);
   const [farmLoadError, setFarmLoadError] = useState<string | null>(null);
-  const [weather, setWeather] = useState<FarmWeather | null>(null);
+  const [storedWeather, setStoredWeather] = useState<StoredWeather | null>(null);
   const [isLoadingWeather, setIsLoadingWeather] = useState(false);
   const [weatherError, setWeatherError] = useState<string | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [showingSavedFarms, setShowingSavedFarms] = useState(false);
   const hasLoadedFarmsRef = useRef(false);
+  const weatherRequestRef = useRef<ActiveWeatherRequest | null>(null);
+  const latestWeatherRequestRef = useRef<{
+    key: string | null;
+    refreshVersion: number;
+  }>({ key: null, refreshVersion: 0 });
+  const lastStartedRequestRef = useRef<{
+    key: string;
+    refreshVersion: number;
+    focusEpoch: number;
+  } | null>(null);
+  const requestIdRef = useRef(0);
+  const unmountAbortTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
 
   const loadFarms = useCallback(async (isActive: () => boolean) => {
     setIsLoadingFarms(!hasLoadedFarmsRef.current);
@@ -164,6 +191,7 @@ function WeatherScreen() {
     useCallback(() => {
       let isActive = true;
       setIsFocused(true);
+      setFocusEpoch(current => current + 1);
       loadFarms(() => isActive);
       return () => {
         isActive = false;
@@ -184,39 +212,123 @@ function WeatherScreen() {
         : null,
     [selectedFarmMunicipality],
   );
+  const weatherRequestKey =
+    selectedFarm && weatherLocation
+      ? `${selectedFarm.municipality.trim().toLowerCase()}|${weatherLocation.coordinates.latitude}|${weatherLocation.coordinates.longitude}`
+      : null;
+  const weather =
+    storedWeather?.key === weatherRequestKey ? storedWeather.data : null;
+  latestWeatherRequestRef.current = {
+    key: weatherRequestKey,
+    refreshVersion,
+  };
+
+  const abortWeatherRequest = useCallback(
+    (request: ActiveWeatherRequest) => {
+      if (request.controller.signal.aborted) {
+        return;
+      }
+      request.controller.abort();
+      if (weatherRequestRef.current?.id === request.id) {
+        weatherRequestRef.current = null;
+      }
+    },
+    [],
+  );
+
+  const cancelObsoleteWeatherRequest = useCallback(() => {
+    const request = weatherRequestRef.current;
+    const latestRequest = latestWeatherRequestRef.current;
+    if (
+      request &&
+      (request.key !== latestRequest.key ||
+        request.refreshVersion !== latestRequest.refreshVersion)
+    ) {
+      abortWeatherRequest(request);
+    }
+  }, [abortWeatherRequest]);
 
   useEffect(() => {
+    if (!isFocused) {
+      return cancelObsoleteWeatherRequest;
+    }
+
     if (
-      !isFocused ||
       isLoadingFarms ||
       farmLoadError ||
       !selectedFarmId ||
-      !weatherLocation
+      !weatherLocation ||
+      !weatherRequestKey
     ) {
-      setWeather(null);
       setIsLoadingWeather(false);
       setWeatherError(
         selectedFarmId && !weatherLocation
           ? 'This farm has no valid coordinates and its municipality could not be matched to a Bohol location.'
           : null,
       );
-      return;
+      return cancelObsoleteWeatherRequest;
     }
 
-    setWeather(null);
+    const currentRequest = weatherRequestRef.current;
+    if (
+      currentRequest &&
+      currentRequest.key === weatherRequestKey &&
+      currentRequest.refreshVersion === refreshVersion &&
+      !currentRequest.controller.signal.aborted
+    ) {
+      setIsLoadingWeather(true);
+      return cancelObsoleteWeatherRequest;
+    }
+
+    if (currentRequest) {
+      abortWeatherRequest(currentRequest);
+    }
+
+    const lastStartedRequest = lastStartedRequestRef.current;
+    if (
+      lastStartedRequest?.key === weatherRequestKey &&
+      lastStartedRequest.refreshVersion === refreshVersion &&
+      lastStartedRequest.focusEpoch === focusEpoch
+    ) {
+      return cancelObsoleteWeatherRequest;
+    }
+
+    lastStartedRequestRef.current = {
+      key: weatherRequestKey,
+      refreshVersion,
+      focusEpoch,
+    };
     setWeatherError(null);
     setIsLoadingWeather(true);
-    const request = new AbortController();
-    let isActive = true;
+    const request: ActiveWeatherRequest = {
+      id: ++requestIdRef.current,
+      key: weatherRequestKey,
+      refreshVersion,
+      controller: new AbortController(),
+    };
+    weatherRequestRef.current = request;
 
-    getFarmWeather(weatherLocation.coordinates, request.signal)
+    getFarmWeather(
+      weatherLocation.coordinates,
+      request.controller.signal,
+      weatherRequestKey,
+    )
       .then(result => {
-        if (isActive) {
-          setWeather(result);
+        if (
+          weatherRequestRef.current?.id === request.id &&
+          latestWeatherRequestRef.current.key === request.key &&
+          !unmountAbortTimerRef.current
+        ) {
+          setStoredWeather({ key: request.key, data: result });
         }
       })
       .catch(error => {
-        if (isActive) {
+        if (
+          weatherRequestRef.current?.id === request.id &&
+          latestWeatherRequestRef.current.key === request.key &&
+          !request.controller.signal.aborted &&
+          !unmountAbortTimerRef.current
+        ) {
           setWeatherError(
             error instanceof Error
               ? error.message
@@ -225,62 +337,124 @@ function WeatherScreen() {
         }
       })
       .finally(() => {
-        if (isActive) {
-          setIsLoadingWeather(false);
+        if (weatherRequestRef.current?.id === request.id) {
+          weatherRequestRef.current = null;
+          if (!unmountAbortTimerRef.current) {
+            setIsLoadingWeather(false);
+          }
         }
       });
 
-    return () => {
-      isActive = false;
-      request.abort();
-    };
+    return cancelObsoleteWeatherRequest;
   }, [
+    abortWeatherRequest,
+    cancelObsoleteWeatherRequest,
     farmLoadError,
+    focusEpoch,
     isFocused,
     isLoadingFarms,
     refreshVersion,
     selectedFarmId,
     weatherLocation,
+    weatherRequestKey,
   ]);
+
+  useEffect(() => {
+    if (unmountAbortTimerRef.current) {
+      clearTimeout(unmountAbortTimerRef.current);
+      unmountAbortTimerRef.current = null;
+    }
+    return () => {
+      const request = weatherRequestRef.current;
+      if (!request) {
+        return;
+      }
+      unmountAbortTimerRef.current = setTimeout(() => {
+        unmountAbortTimerRef.current = null;
+        if (weatherRequestRef.current?.id === request.id) {
+          abortWeatherRequest(request);
+        }
+      }, 100);
+    };
+  }, [abortWeatherRequest]);
 
   const retryFarms = () => {
     loadFarms(() => true);
   };
+
+  const weatherErrorPanel = weatherError ? (
+    <View style={styles.errorPanel}>
+      <View style={styles.errorIcon}>
+        <Cloud color={colors.danger} size={20} strokeWidth={1.9} />
+      </View>
+      <View style={styles.errorCopy}>
+        <Text style={styles.errorTitle}>Forecast didn’t update</Text>
+        <Text accessibilityRole="alert" style={styles.errorText}>
+          Check your connection, then try again.
+        </Text>
+        {__DEV__ ? (
+          <Text style={styles.technicalError}>{weatherError}</Text>
+        ) : null}
+      </View>
+      {weatherLocation ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Retry loading weather"
+          onPress={() => setRefreshVersion(current => current + 1)}
+          style={({ pressed }) => [
+            styles.retryIconButton,
+            pressed && styles.actionPressed,
+          ]}>
+          <RefreshCw color={colors.primary} size={17} strokeWidth={2} />
+        </Pressable>
+      ) : null}
+    </View>
+  ) : null;
+  const farmOfflineNotice = (
+    <CachedDataNotice
+      visible={showingSavedFarms}
+      message="Couldn't refresh farms — showing saved farm list"
+    />
+  );
 
   return (
     <ScreenLayout
       variant="weather"
       title="Weather"
       subtitle="Live conditions and a five-day outlook for your farm.">
-      <CachedDataNotice
-        visible={showingSavedFarms}
-        message="Couldn't refresh farms — showing saved farm list"
-        variant="prominent"
-      />
       {isLoadingFarms ? (
-        <View style={styles.loadingCard}>
-          <ActivityIndicator color={colors.primary} />
-          <Text style={styles.mutedText}>Loading your farms…</Text>
-        </View>
+        <>
+          <View style={styles.loadingCard}>
+            <ActivityIndicator color={colors.primary} />
+            <Text style={styles.mutedText}>Loading your farms…</Text>
+          </View>
+          {farmOfflineNotice}
+        </>
       ) : farmLoadError ? (
-        <View style={styles.messageCard}>
-          <Text accessibilityRole="alert" style={styles.errorText}>
-            {farmLoadError}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={retryFarms}
-            style={styles.actionButton}>
-            <Text style={styles.actionText}>Try again</Text>
-          </Pressable>
-        </View>
+        <>
+          <View style={styles.messageCard}>
+            <Text accessibilityRole="alert" style={styles.errorText}>
+              {farmLoadError}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={retryFarms}
+              style={styles.actionButton}>
+              <Text style={styles.actionText}>Try again</Text>
+            </Pressable>
+          </View>
+          {farmOfflineNotice}
+        </>
       ) : farms.length === 0 ? (
-        <View style={styles.emptyState}>
-          <EmptyState
-            title="No farms added yet"
-            description="Create a farm first to see its current weather and forecast."
-          />
-        </View>
+        <>
+          <View style={styles.emptyState}>
+            <EmptyState
+              title="No farms added yet"
+              description="Create a farm first to see its current weather and forecast."
+            />
+          </View>
+          {farmOfflineNotice}
+        </>
       ) : (
         <>
           <FarmSelector
@@ -289,6 +463,7 @@ function WeatherScreen() {
             onSelect={setSelectedFarmId}
             variant="weather"
           />
+          {farmOfflineNotice}
 
           {selectedFarm ? (
             <>
@@ -306,49 +481,19 @@ function WeatherScreen() {
                   </Text>
                 </View>
               </View>
-              {isLoadingWeather ? (
+              {isLoadingWeather && !weather ? (
                 <View style={styles.loadingCard}>
                   <ActivityIndicator color={colors.primary} />
                   <Text style={styles.mutedText}>
                     Loading live weather for {selectedFarm.municipality}…
                   </Text>
                 </View>
-              ) : weatherError ? (
-                <View style={styles.errorPanel}>
-                  <View style={styles.errorIcon}>
-                    <Cloud color={colors.danger} size={20} strokeWidth={1.9} />
-                  </View>
-                  <View style={styles.errorCopy}>
-                    <Text style={styles.errorTitle}>Forecast didn’t update</Text>
-                    <Text accessibilityRole="alert" style={styles.errorText}>
-                      Check your connection, then try again.
-                    </Text>
-                    {__DEV__ ? (
-                      <Text style={styles.technicalError}>{weatherError}</Text>
-                    ) : null}
-                  </View>
-                  {weatherLocation ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Retry loading weather"
-                      onPress={() =>
-                        setRefreshVersion(current => current + 1)
-                      }
-                      style={({ pressed }) => [
-                        styles.retryIconButton,
-                        pressed && styles.actionPressed,
-                      ]}>
-                      <RefreshCw
-                        color={colors.primary}
-                        size={17}
-                        strokeWidth={2}
-                      />
-                    </Pressable>
-                  ) : null}
-                </View>
-              ) : weather ? (
+              ) : null}
+              {weatherError && !weather ? weatherErrorPanel : null}
+              {weather ? (
                 <>
-                  <View style={styles.heroCard}>
+                  {weatherErrorPanel}
+                  <View className="relative mt-5 overflow-hidden rounded-[30px] border border-white/20 bg-forest-deep p-5 shadow-xl">
                     <View pointerEvents="none" style={styles.heroGlow} />
                     <View pointerEvents="none" style={styles.heroOrb} />
                     <View style={styles.currentTop}>
@@ -369,6 +514,7 @@ function WeatherScreen() {
                         accessibilityLabel="Refresh weather"
                         accessibilityState={{ disabled: isLoadingWeather }}
                         disabled={isLoadingWeather}
+                        hitSlop={4}
                         onPress={() =>
                           setRefreshVersion(current => current + 1)
                         }
@@ -409,7 +555,7 @@ function WeatherScreen() {
                           );
                           return (
                             <ConditionIcon
-                              color={colors.primary}
+                              color={colors.sageBright}
                               size={76}
                               strokeWidth={1.5}
                             />
@@ -480,8 +626,8 @@ function WeatherScreen() {
                           accessible
                           accessibilityLabel={`Forecast day: ${formatDate(day.date)}`}
                           testID={`weather-forecast-row-${index + 1}`}
+                          className="min-h-[62px] flex-row items-center gap-2 px-3 py-2"
                           style={[
-                            styles.forecastRow,
                             index === 0 && styles.todayForecastRow,
                             index < Math.min(weather.daily.length, 5) - 1 &&
                               styles.forecastRowDivider,
@@ -567,7 +713,7 @@ function WeatherMetric({
   detail: string;
 }) {
   return (
-    <View style={styles.metricCard}>
+    <View className="min-h-[92px] w-[48%] flex-grow basis-[43%] flex-row items-center gap-2 rounded-[22px] border border-white/90 bg-white/80 p-3 shadow-sm">
       <View style={styles.metricIcon}>
         <Icon color={colors.primary} size={17} strokeWidth={1.8} />
       </View>
@@ -633,21 +779,6 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     backgroundColor: 'rgba(63,126,82,0.1)',
   },
-  heroCard: {
-    position: 'relative',
-    overflow: 'hidden',
-    marginTop: spacing.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.88)',
-    borderRadius: 26,
-    backgroundColor: 'rgba(236,245,232,0.94)',
-    shadowColor: colors.forest,
-    shadowOffset: { width: 0, height: 9 },
-    shadowOpacity: 0.12,
-    shadowRadius: 18,
-    elevation: 4,
-  },
   heroGlow: {
     position: 'absolute',
     top: -88,
@@ -655,7 +786,7 @@ const styles = StyleSheet.create({
     width: 230,
     height: 230,
     borderRadius: 115,
-    backgroundColor: 'rgba(255,255,255,0.46)',
+    backgroundColor: 'rgba(78,139,84,0.22)',
   },
   heroOrb: {
     position: 'absolute',
@@ -664,9 +795,9 @@ const styles = StyleSheet.create({
     width: 140,
     height: 140,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.4)',
+    borderColor: 'rgba(255,255,255,0.12)',
     borderRadius: 70,
-    backgroundColor: 'rgba(129,166,118,0.08)',
+    backgroundColor: 'rgba(78,139,84,0.08)',
   },
   liveLabel: {
     flexDirection: 'row',
@@ -677,17 +808,17 @@ const styles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: 4,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.leaf,
   },
   heroCondition: {
     marginTop: spacing.xs,
-    color: colors.forest,
+    color: colors.surface,
     fontSize: 18,
     fontWeight: '700',
   },
   heroFeelsLike: {
     marginTop: 4,
-    color: colors.textMuted,
+    color: 'rgba(255,255,255,0.72)',
     fontSize: typography.small,
   },
   heroWeatherIcon: {
@@ -696,9 +827,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.7)',
+    borderColor: 'rgba(255,255,255,0.16)',
     borderRadius: 32,
-    backgroundColor: 'rgba(255,255,255,0.46)',
+    backgroundColor: 'rgba(255,255,255,0.08)',
   },
   heroFooter: {
     flexDirection: 'row',
@@ -707,17 +838,17 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     paddingTop: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(40,84,60,0.16)',
+    borderTopColor: 'rgba(255,255,255,0.16)',
   },
   heroRangeLabel: {
-    color: colors.sageDark,
+    color: colors.sageBright,
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 0.8,
   },
   heroRangeValue: {
     marginTop: 4,
-    color: colors.forest,
+    color: colors.surface,
     fontSize: typography.small,
     fontWeight: '700',
   },
@@ -726,25 +857,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: spacing.sm,
     marginTop: spacing.md,
-  },
-  metricCard: {
-    width: '48%',
-    minHeight: 92,
-    flexGrow: 1,
-    flexBasis: '43%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.9)',
-    borderRadius: radii.xl,
-    backgroundColor: 'rgba(255,252,247,0.78)',
-    shadowColor: colors.forest,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.055,
-    shadowRadius: 9,
-    elevation: 2,
   },
   metricIcon: {
     width: 36,
@@ -793,14 +905,6 @@ const styles = StyleSheet.create({
     shadowRadius: 11,
     elevation: 2,
   },
-  forecastRow: {
-    minHeight: 62,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
   forecastRowDivider: {
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: 'rgba(40,84,60,0.14)',
@@ -843,7 +947,7 @@ const styles = StyleSheet.create({
   },
   farmName: {
     marginTop: spacing.xs,
-    color: colors.text,
+    color: colors.surface,
     fontSize: typography.subtitle,
     fontWeight: '700',
     lineHeight: 24,
@@ -875,7 +979,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
   },
   heroEyebrow: {
-    color: colors.sageDark,
+    color: 'rgba(255,255,255,0.72)',
     fontSize: typography.caption,
     fontWeight: '700',
     letterSpacing: 1,
@@ -894,6 +998,8 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   currentTop: {
+    position: 'relative',
+    zIndex: 2,
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
@@ -904,17 +1010,20 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   refreshButton: {
-    width: 38,
-    height: 38,
+    position: 'relative',
+    zIndex: 4,
+    elevation: 4,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.8)',
-    borderRadius: radii.pill,
-    backgroundColor: 'rgba(255,255,255,0.65)',
+    borderColor: 'rgba(255,255,255,0.7)',
+    borderRadius: 22,
+    backgroundColor: 'rgba(249,247,239,0.96)',
   },
   refreshPressed: {
-    backgroundColor: 'rgba(255,255,255,0.9)',
+    backgroundColor: 'rgba(255,255,255,0.2)',
   },
   currentHeadline: {
     flexDirection: 'row',
@@ -928,7 +1037,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   currentTemperature: {
-    color: colors.text,
+    color: colors.surface,
     fontSize: 58,
     lineHeight: 64,
     fontWeight: '700',
@@ -936,23 +1045,23 @@ const styles = StyleSheet.create({
   },
   condition: {
     marginTop: spacing.xs,
-    color: colors.text,
+    color: colors.surface,
     fontSize: typography.body,
     fontWeight: '700',
   },
   feelsLike: {
     marginTop: spacing.xs,
-    color: colors.textMuted,
+    color: 'rgba(255,255,255,0.7)',
     fontSize: typography.small,
   },
   currentLocation: {
     marginTop: 2,
-    color: colors.textMuted,
+    color: 'rgba(255,255,255,0.68)',
     fontSize: typography.caption,
   },
   updatedAt: {
     marginTop: spacing.md,
-    color: colors.textMuted,
+    color: 'rgba(255,255,255,0.62)',
     fontSize: typography.caption,
     textAlign: 'right',
   },
@@ -963,7 +1072,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
     paddingTop: spacing.sm,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
+    borderTopColor: 'rgba(255,255,255,0.16)',
   },
   weatherValue: {
     flex: 1,
@@ -971,11 +1080,11 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   valueLabel: {
-    color: colors.textMuted,
+    color: 'rgba(255,255,255,0.68)',
     fontSize: typography.caption,
   },
   value: {
-    color: colors.text,
+    color: colors.surface,
     fontSize: typography.small,
     fontWeight: '700',
   },

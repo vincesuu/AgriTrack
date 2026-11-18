@@ -214,7 +214,11 @@ function ProfileScreen() {
             </View>
             <View style={styles.profileCardFooter}>
               <View style={styles.heroLocation}>
-                <MapPin color={colors.sageDark} size={15} strokeWidth={2} />
+                <MapPin
+                  color={colors.primary}
+                  size={15}
+                  strokeWidth={2}
+                />
                 <Text style={styles.profileLocation}>
                   {profile?.municipality
                     ? `${profile.municipality}, ${profile.province || BOHOL_PROVINCE}`
@@ -242,7 +246,7 @@ function ProfileScreen() {
             <>
               <View style={styles.informationSection}>
                 <SectionHeading title="Personal information" />
-                <View style={styles.informationCard}>
+                <View className="rounded-[26px] border border-white/90 bg-white/80 px-5 shadow-sm">
                   <InformationRow
                     icon={UserRound}
                     label="Full name"
@@ -268,7 +272,7 @@ function ProfileScreen() {
 
               <View style={styles.preferencesSection}>
                 <SectionHeading title="Preferences" />
-                <View style={styles.preferencesCard}>
+                <View className="rounded-[26px] border border-white/90 bg-white/80 px-5 shadow-sm">
                   <View style={styles.preferenceRow}>
                     <View style={styles.preferenceLeading}>
                       <View style={styles.preferenceIcon}>
@@ -306,12 +310,14 @@ function ProfileScreen() {
       )}
 
       {isEditing ? (
-        <View style={styles.form}>
-          <View style={styles.formHeader}>
+        <View className="mt-4 overflow-hidden rounded-[30px] border border-white/90 bg-white/85 p-5 shadow-md">
+          <View className="-mx-5 -mt-5 mb-5 flex-row items-center gap-3 bg-forest p-5">
             <FeatureIcon icon={CircleUserRound} />
             <View style={styles.formHeadingText}>
-              <Text style={styles.formTitle}>Edit profile</Text>
-              <Text style={styles.formSubtitle}>
+              <Text className="text-base font-bold text-white">
+                Edit profile
+              </Text>
+              <Text className="mt-1 text-xs leading-5 text-white/70">
                 Keep your farmer information up to date.
               </Text>
             </View>
@@ -327,7 +333,7 @@ function ProfileScreen() {
               onChangeText={value => updateFormValue('fullName', value)}
               placeholder="Your name"
               placeholderTextColor={colors.textMuted}
-              style={styles.input}
+              className="mb-3 min-h-[52px] rounded-2xl border border-line bg-background px-4 text-sm text-text"
               textContentType="name"
               value={formValues.fullName}
             />
@@ -341,7 +347,7 @@ function ProfileScreen() {
               onChangeText={value => updateFormValue('phone', value)}
               placeholder="Optional"
               placeholderTextColor={colors.textMuted}
-              style={styles.input}
+              className="mb-3 min-h-[52px] rounded-2xl border border-line bg-background px-4 text-sm text-text"
               textContentType="telephoneNumber"
               value={formValues.phone}
             />
@@ -474,14 +480,14 @@ const styles = StyleSheet.create({
   profileCard: {
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.xl,
-    backgroundColor: colors.surface,
+    borderColor: 'rgba(255,255,255,0.92)',
+    borderRadius: 28,
+    backgroundColor: 'rgba(255,254,250,0.86)',
     shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.04,
-    shadowRadius: 10,
-    elevation: 1,
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
+    elevation: 3,
   },
   profileSummary: {
     flexDirection: 'row',
@@ -494,8 +500,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: radii.pill,
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.primarySoft,
+    borderColor: 'rgba(78,139,84,0.2)',
+    backgroundColor: 'rgba(229,238,228,0.78)',
   },
   avatarInner: {
     width: 56,
@@ -503,7 +509,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.pill,
-    backgroundColor: colors.surface,
+    backgroundColor: 'rgba(255,255,255,0.92)',
   },
   avatarText: {
     color: colors.primary,
@@ -524,7 +530,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   profileName: {
-    color: colors.text,
+    color: colors.forest,
     fontSize: typography.title,
     fontWeight: '700',
     lineHeight: 34,
@@ -550,7 +556,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.lg,
     paddingTop: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
+    borderTopColor: 'rgba(40,84,60,0.14)',
   },
   editButton: {
     minHeight: 44,
@@ -560,9 +566,9 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
     paddingHorizontal: spacing.md,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'rgba(255,255,255,0.2)',
     borderRadius: radii.lg,
-    backgroundColor: colors.primarySoft,
+    backgroundColor: colors.sageBright,
   },
   editButtonPressed: {
     backgroundColor: colors.sage,

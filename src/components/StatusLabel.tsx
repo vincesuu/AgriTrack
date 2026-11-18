@@ -1,5 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
-import { colors, radii, spacing, typography } from '../constants/theme';
+import { Text, View } from 'react-native';
+import { colors } from '../constants/theme';
 
 type StatusLabelProps = {
   label: string;
@@ -116,33 +116,19 @@ function StatusLabel({
 
   return (
     <View
-      style={[
-        styles.container,
-        variant === 'crop' && styles.cropContainer,
-        { backgroundColor: toneStyle.backgroundColor },
-      ]}>
-      <Text style={[styles.label, { color: toneStyle.color }]}>{label}</Text>
+      className={
+        variant === 'crop'
+          ? 'self-start rounded-full border border-white/60 px-2.5 py-1'
+          : 'mt-2 self-start rounded-full border border-white/60 px-3 py-1.5'
+      }
+      style={{ backgroundColor: toneStyle.backgroundColor }}>
+      <Text
+        className="text-[10px] font-extrabold tracking-wide"
+        style={{ color: toneStyle.color }}>
+        {label}
+      </Text>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    alignSelf: 'flex-start',
-    marginTop: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: radii.pill,
-  },
-  label: {
-    fontSize: typography.caption,
-    fontWeight: '600',
-  },
-  cropContainer: {
-    marginTop: 0,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-  },
-});
 
 export default StatusLabel;
