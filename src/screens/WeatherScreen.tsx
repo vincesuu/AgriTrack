@@ -3,7 +3,6 @@ import { useFocusEffect } from '@react-navigation/native';
 import {
   ActivityIndicator,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -474,89 +473,77 @@ function WeatherScreen() {
                         </Text>
                       </View>
                     </View>
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={styles.forecastRail}>
-                      {weather.daily.map((day, index) => (
+                    <View style={styles.forecastList}>
+                      {weather.daily.slice(0, 5).map((day, index) => (
                         <View
                           key={day.date}
                           accessible
                           accessibilityLabel={`Forecast day: ${formatDate(day.date)}`}
+                          testID={`weather-forecast-row-${index + 1}`}
                           style={[
-                            styles.forecastCard,
-                            index === 0 && styles.todayForecastCard,
+                            styles.forecastRow,
+                            index === 0 && styles.todayForecastRow,
+                            index < Math.min(weather.daily.length, 5) - 1 &&
+                              styles.forecastRowDivider,
                           ]}>
-                          <Text
-                            style={[
-                              styles.forecastDate,
-                              index === 0 && styles.todayForecastText,
-                            ]}>
-                            {formatDate(day.date).split(' · ')[0]}
-                          </Text>
-                          <View
-                            style={[
-                              styles.forecastIcon,
-                              index === 0 && styles.todayForecastIcon,
-                            ]}>
+                          <View style={styles.forecastIcon}>
                             {(() => {
                               const ForecastIcon = getWeatherIcon(
                                 getWeatherConditionLabel(day.weatherCode),
                               );
                               return (
                                 <ForecastIcon
-                                  color={index === 0 ? colors.surface : colors.primary}
-                                  size={25}
-                                  strokeWidth={1.6}
+                                  color={colors.primary}
+                                  size={21}
+                                  strokeWidth={1.7}
                                 />
                               );
                             })()}
                           </View>
-                          <Text
-                            numberOfLines={1}
-                            style={[
-                              styles.forecastCondition,
-                              index === 0 && styles.todayForecastText,
-                            ]}>
-                            {getWeatherConditionLabel(day.weatherCode)}
-                          </Text>
-                          <Text
-                            numberOfLines={1}
-                            style={[
-                              styles.temperatureRange,
-                              index === 0 && styles.todayForecastText,
-                            ]}>
-                            {formatTemperature(day.maximumTemperature)}
+                          <View style={styles.forecastDay}>
                             <Text
+                              numberOfLines={1}
                               style={[
-                                styles.lowTemperature,
-                                index === 0 && styles.todayForecastLow,
-                              ]}>
-                              {' '}{formatTemperature(day.minimumTemperature)}
-                            </Text>
-                          </Text>
-                          <View
-                            style={[
-                              styles.rainChance,
-                              index === 0 && styles.todayRainChance,
-                            ]}>
-                            <CloudRain
-                              color={index === 0 ? colors.surface : colors.sageDark}
-                              size={12}
-                            />
-                            <Text
-                              style={[
-                                styles.rainChanceText,
+                                styles.forecastDate,
                                 index === 0 && styles.todayForecastText,
                               ]}>
-                              {day.precipitationProbabilityMaximum === null
-                                ? '—'
-                                : `${day.precipitationProbabilityMaximum}%`}
+                              {formatDate(day.date)}
                             </Text>
+                            <Text
+                              numberOfLines={1}
+                              style={[
+                                styles.forecastCondition,
+                                index === 0 && styles.todayForecastCondition,
+                              ]}>
+                              {getWeatherConditionLabel(day.weatherCode)}
+                            </Text>
+                          </View>
+                          <View style={styles.forecastValues}>
+                            <Text
+                              style={[
+                                styles.temperatureRange,
+                                index === 0 && styles.todayForecastText,
+                              ]}>
+                              <Text style={styles.highTemperature}>
+                                {formatTemperature(day.maximumTemperature)}
+                              </Text>
+                              <Text
+                                style={styles.lowTemperature}>
+                                {' / '}{formatTemperature(day.minimumTemperature)}
+                              </Text>
+                            </Text>
+                            <View style={styles.forecastRain}>
+                              <CloudRain color={colors.sageDark} size={12} />
+                              <Text style={styles.forecastRainText}>
+                                {day.precipitationProbabilityMaximum === null
+                                  ? '—'
+                                  : `${day.precipitationProbabilityMaximum}%`}
+                              </Text>
+                            </View>
                           </View>
                         </View>
                       ))}
-                    </ScrollView>
+                    </View>
                   </View>
                 </>
               ) : null}
@@ -794,66 +781,61 @@ const styles = StyleSheet.create({
     fontSize: typography.subtitle,
     fontWeight: '700',
   },
-  forecastRail: {
-    gap: spacing.sm,
-    paddingVertical: spacing.xs,
-    paddingRight: spacing.sm,
-  },
-  forecastCard: {
-    width: 112,
-    minHeight: 170,
-    alignItems: 'center',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.md,
+  forecastList: {
+    overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.9)',
+    borderColor: 'rgba(255,255,255,0.88)',
     borderRadius: radii.xl,
-    backgroundColor: 'rgba(255,252,247,0.82)',
+    backgroundColor: 'rgba(255,252,247,0.78)',
     shadowColor: colors.forest,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 9,
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.07,
+    shadowRadius: 11,
     elevation: 2,
   },
-  todayForecastCard: {
-    borderColor: 'rgba(45,105,66,0.88)',
-    backgroundColor: colors.primary,
+  forecastRow: {
+    minHeight: 62,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  forecastRowDivider: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(40,84,60,0.14)',
+  },
+  todayForecastRow: {
+    backgroundColor: 'rgba(63,126,82,0.09)',
   },
   todayForecastText: {
-    color: colors.surface,
+    color: colors.forest,
   },
   forecastIcon: {
-    width: 48,
-    height: 48,
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: spacing.sm,
-    marginBottom: spacing.sm,
-    borderRadius: radii.lg,
+    borderRadius: radii.md,
     backgroundColor: 'rgba(63,126,82,0.1)',
   },
-  todayForecastIcon: {
-    backgroundColor: 'rgba(255,255,255,0.18)',
+  forecastDay: {
+    flex: 1,
+    minWidth: 0,
+    gap: 3,
   },
-  todayForecastLow: {
-    color: 'rgba(255,255,255,0.72)',
+  todayForecastCondition: {
+    color: colors.sageDark,
   },
-  rainChance: {
+  forecastRain: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    marginTop: spacing.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: radii.pill,
-    backgroundColor: 'rgba(63,126,82,0.1)',
+    marginTop: 3,
   },
-  todayRainChance: {
-    backgroundColor: 'rgba(255,255,255,0.18)',
-  },
-  rainChanceText: {
+  forecastRainText: {
     color: colors.sageDark,
-    fontSize: typography.caption,
+    fontSize: 11,
     fontWeight: '700',
   },
   section: {
@@ -1005,78 +987,23 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     fontSize: typography.caption,
   },
-  forecastRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    minHeight: 62,
-    paddingVertical: spacing.xs,
-  },
-  forecastList: {
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.88)',
-    borderRadius: radii.xl,
-    backgroundColor: 'rgba(255,252,247,0.88)',
-    shadowColor: colors.forest,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.07,
-    shadowRadius: 10,
-    elevation: 2,
-  },
-  forecastItem: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(40,84,60,0.12)',
-  },
-  forecastItemLast: {
-    borderBottomWidth: 0,
-  },
-  forecastMain: {
-    flex: 1,
-    minWidth: 0,
-  },
   forecastDate: {
     color: colors.text,
-    fontSize: typography.small,
+    fontSize: typography.caption,
     fontWeight: '700',
   },
   forecastCondition: {
-    marginTop: 2,
     color: colors.sageDark,
-    fontSize: typography.caption,
-    fontWeight: '600',
-  },
-  forecastRain: {
-    marginTop: spacing.xs,
-    color: colors.textMuted,
-    fontSize: typography.caption,
-    lineHeight: 17,
-  },
-  forecastSun: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    marginTop: 4,
-  },
-  sunTime: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
-  sunText: {
-    color: colors.textMuted,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '600',
   },
   forecastValues: {
-    maxWidth: 110,
+    width: 104,
     alignItems: 'flex-end',
   },
   temperatureRange: {
     color: colors.text,
-    fontSize: typography.small,
+    fontSize: 12,
     fontWeight: '600',
   },
   highTemperature: {

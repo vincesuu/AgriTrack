@@ -245,7 +245,6 @@ export async function getFarmWeather(
     temperature_unit: 'celsius',
     wind_speed_unit: 'kmh',
   });
-
   let response: Response;
   try {
     response = await fetch(

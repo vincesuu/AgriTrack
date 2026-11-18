@@ -267,6 +267,14 @@ test('changing farms requests new municipality coordinates and stale responses c
     )
     .map(node => String(node.props.accessibilityLabel));
   expect(new Set(forecastLabels).size).toBe(5);
+  const forecastRowIds = renderer.root
+    .findAll(
+      node =>
+        typeof node.props.testID === 'string' &&
+        node.props.testID.startsWith('weather-forecast-row-'),
+    )
+    .map(node => String(node.props.testID));
+  expect(new Set(forecastRowIds).size).toBe(5);
   expect(findText(renderer, 'Today')).not.toHaveLength(0);
   await ReactTestRenderer.act(async () => renderer.unmount());
 });
