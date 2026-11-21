@@ -7,14 +7,15 @@ import HomeScreen from '../screens/HomeScreen';
 import MoreNavigator from './MoreNavigator';
 import {
   ClipboardList,
-  LayoutGrid,
+  Ellipsis,
   House,
   Sprout,
   Tractor,
 } from 'lucide-react-native';
+import type { LucideIcon } from 'lucide-react-native';
 import { colors, spacing } from '../constants/theme';
 import type { RootTabParamList } from './types';
-import FeatureIcon from '../components/FeatureIcon';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const Tab = createBottomTabNavigator<RootTabParamList>();
 
@@ -24,103 +25,81 @@ type TabIconProps = {
   focused: boolean;
 };
 
-function HomeTabIcon({ focused }: TabIconProps) {
+function TabIcon({
+  icon: Icon,
+  color,
+  focused,
+}: TabIconProps & { icon: LucideIcon }) {
   return (
-    <FeatureIcon
-      icon={House}
-      size={44}
-      iconSize={22}
-      tone={focused ? 'inverse' : 'nav'}
-    />
+    <Icon color={color} size={20} strokeWidth={focused ? 2.4 : 2} />
   );
 }
 
-function FarmsTabIcon({ focused }: TabIconProps) {
-  return (
-    <FeatureIcon
-      icon={Tractor}
-      size={44}
-      iconSize={22}
-      tone={focused ? 'inverse' : 'nav'}
-    />
-  );
+function HomeTabIcon(props: TabIconProps) {
+  return <TabIcon {...props} icon={House} />;
 }
 
-function CropsTabIcon({ focused }: TabIconProps) {
-  return (
-    <FeatureIcon
-      icon={Sprout}
-      size={44}
-      iconSize={22}
-      tone={focused ? 'inverse' : 'nav'}
-    />
-  );
+function FarmsTabIcon(props: TabIconProps) {
+  return <TabIcon {...props} icon={Tractor} />;
 }
 
-function ActivitiesTabIcon({ focused }: TabIconProps) {
-  return (
-    <FeatureIcon
-      icon={ClipboardList}
-      size={44}
-      iconSize={22}
-      tone={focused ? 'inverse' : 'nav'}
-    />
-  );
+function CropsTabIcon(props: TabIconProps) {
+  return <TabIcon {...props} icon={Sprout} />;
 }
 
-function MoreTabIcon({ focused }: TabIconProps) {
-  return (
-    <FeatureIcon
-      icon={LayoutGrid}
-      size={44}
-      iconSize={21}
-      tone={focused ? 'inverse' : 'nav'}
-    />
-  );
+function ActivitiesTabIcon(props: TabIconProps) {
+  return <TabIcon {...props} icon={ClipboardList} />;
+}
+
+function MoreTabIcon(props: TabIconProps) {
+  return <TabIcon {...props} icon={Ellipsis} />;
 }
 
 function MainTabNavigator() {
+  const insets = useSafeAreaInsets();
+
   return (
     <NavigationContainer>
       <Tab.Navigator
         screenOptions={{
           headerShown: false,
           tabBarShowLabel: true,
-          tabBarActiveTintColor: colors.sageBright,
+          tabBarActiveTintColor: colors.forestDeep,
           tabBarInactiveTintColor: 'rgba(255,255,255,0.68)',
           tabBarStyle: {
-            minHeight: 76,
-            marginHorizontal: spacing.md,
-            marginBottom: spacing.sm,
-            paddingHorizontal: spacing.sm,
+            height: 64,
+            marginHorizontal: spacing.lg,
+            marginBottom: Math.max(insets.bottom, spacing.sm),
+            paddingHorizontal: spacing.xs,
             paddingTop: spacing.xs,
-            paddingBottom: spacing.sm,
+            paddingBottom: spacing.xs,
             borderWidth: 1,
-            borderTopWidth: 1,
             borderColor: 'rgba(255,255,255,0.16)',
-            borderRadius: 26,
+            borderRadius: 22,
             backgroundColor: colors.forestDeep,
-            elevation: 12,
+            elevation: 9,
             shadowColor: colors.forestDeep,
-            shadowOffset: { width: 0, height: 6 },
-            shadowOpacity: 0.25,
-            shadowRadius: 16,
+            shadowOffset: { width: 0, height: 4 },
+            shadowOpacity: 0.24,
+            shadowRadius: 10,
           },
           tabBarItemStyle: {
             flex: 1,
-            marginHorizontal: 1,
-            marginVertical: 3,
-            borderRadius: 18,
+            marginHorizontal: 2,
+            marginVertical: 1,
+            borderRadius: 15,
           },
-          tabBarActiveBackgroundColor: 'rgba(255,255,255,0.08)',
-          tabBarIconStyle: { marginTop: 1 },
+          tabBarActiveBackgroundColor: '#B9D88B',
+          tabBarIconStyle: { marginTop: 0 },
           tabBarLabelStyle: {
-            marginBottom: 1,
-            fontSize: 10,
+            marginBottom: 0,
+            fontSize: 9,
             fontWeight: '700',
+            lineHeight: 11,
           },
           tabBarLabelPosition: 'below-icon',
-        }}>
+        }}
+      >
         <Tab.Screen
           name="Home"
           component={HomeScreen}

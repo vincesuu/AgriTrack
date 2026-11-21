@@ -1,8 +1,14 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { ArrowRight, MapPin, Sprout } from 'lucide-react-native';
+import {
+  ImageBackground,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { LogIn, Sprout, UserRoundPlus } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import FarmIllustration from '../components/FarmIllustration';
-import { colors, spacing } from '../constants/theme';
+import { colors, radii, spacing } from '../constants/theme';
 
 type AuthEntryScreenProps = {
   mode: 'welcome' | 'choice';
@@ -20,137 +26,196 @@ function AuthEntryScreen({
   const isWelcome = mode === 'welcome';
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
-        <View className="gap-4">
-          <View className="relative overflow-hidden rounded-[32px] border border-white/10 bg-forest-deep p-4 shadow-xl">
-            <View
-              pointerEvents="none"
-              className="absolute -right-12 -top-14 h-44 w-44 rounded-full border border-white/10 bg-white/5"
-            />
-            <View
-              pointerEvents="none"
-              className="absolute -bottom-16 -left-12 h-36 w-36 rounded-full border border-sage-bright/10 bg-sage-bright/5"
-            />
-
-            <View className="relative flex-row items-center gap-3">
-              <View className="h-11 w-11 items-center justify-center rounded-2xl border border-white/15 bg-white/10">
-                <Sprout color={colors.sageBright} size={24} strokeWidth={2.1} />
+    <ImageBackground
+      source={require('../assets/auth/auth-entry-bohol-rice-fields.jpg')}
+      resizeMode="cover"
+      style={styles.background}
+    >
+      <View pointerEvents="none" style={styles.scrim} />
+      <SafeAreaView style={styles.safeArea}>
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.main}>
+            <View style={styles.brand}>
+              <View style={styles.brandMark}>
+                <Sprout color={colors.cream} size={38} strokeWidth={2.1} />
               </View>
-              <View>
-                <Text className="text-xl font-extrabold tracking-tight text-white">
-                  AgriTrack
-                </Text>
-                <Text className="mt-0.5 text-[9px] font-extrabold tracking-[1.4px] text-sage-bright">
-                  MADE FOR BOHOL FARMS
-                </Text>
-              </View>
+              <Text className="mt-2 text-[38px] font-extrabold tracking-tight text-white">
+                AgriTrack
+              </Text>
+              <Text className="mt-1 text-[10px] font-extrabold tracking-[2px] text-cream">
+                MADE FOR BOHOL FARMS
+              </Text>
             </View>
 
-            <View className="relative mt-4 overflow-hidden rounded-[24px] border border-white/20">
-              <FarmIllustration variant="entry" />
-              <View
-                pointerEvents="none"
-                className="absolute inset-0 bg-forest/10"
-              />
-              <View className="absolute bottom-3 left-3 flex-row items-center gap-2 rounded-full border border-white/25 bg-forest-deep/80 px-3 py-2">
-                <MapPin color={colors.sageBright} size={13} />
-                <Text className="text-[10px] font-bold tracking-wide text-white">
-                  BOHOL · PHILIPPINES
-                </Text>
-              </View>
-            </View>
-
-            <View className="relative mt-4">
-              <Text className="mb-2 text-[10px] font-extrabold tracking-[1.6px] text-sage-bright">
-                {isWelcome ? 'GROW WITH CONFIDENCE' : 'YOUR FARM, IN FOCUS'}
-              </Text>
-              <Text className="text-[32px] font-extrabold leading-[38px] tracking-tight text-white">
-                {isWelcome ? 'A better way to grow.' : 'Welcome to AgriTrack'}
-              </Text>
-              <Text className="mt-2 text-sm leading-5 text-white/70">
+            <View style={styles.message}>
+              <Text className="text-center text-[28px] font-extrabold leading-9 tracking-tight text-white">
                 {isWelcome
-                  ? 'Simple farm management for the people growing Bohol.'
-                  : 'Manage your farm with tools made for local growers.'}
+                  ? 'A better way to grow.'
+                  : 'Welcome back to your farm'}
+              </Text>
+              <Text className="mt-3 text-center text-base leading-6 text-white">
+                Smarter farm records for Bohol’s farmers.
+              </Text>
+              <Text className="mt-2 text-center text-sm leading-5 text-white/90">
+                Track your crops, plan your harvest, and grow a more productive
+                farm.
               </Text>
             </View>
+
+            {initialError ? (
+              <Text accessibilityRole="alert" style={styles.error}>
+                {initialError}
+              </Text>
+            ) : null}
           </View>
 
-          {initialError ? (
-            <Text accessibilityRole="alert" style={styles.error}>
-              {initialError}
-            </Text>
-          ) : null}
-
-          <View className="gap-3">
+          <View style={styles.actions}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Log In"
               onPress={onOpenLogin}
-              className="min-h-[58px] flex-row items-center justify-center gap-2 rounded-[18px] bg-primary shadow-md"
-              style={({ pressed }) => pressed && styles.buttonPressed}
+              style={({ pressed }) => [
+                styles.loginButton,
+                pressed && styles.primaryPressed,
+              ]}
             >
+              <LogIn color={colors.surface} size={20} strokeWidth={2.4} />
               <Text className="text-base font-extrabold text-white">
-                Log In
+                Log in to my farm records
               </Text>
-              <ArrowRight color={colors.surface} size={18} strokeWidth={2.3} />
             </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Sign Up / Create account"
               onPress={onOpenRegister}
-              className="min-h-[58px] flex-row items-center justify-center gap-2 rounded-[18px] border border-primary/25 bg-surface shadow-sm"
-              style={({ pressed }) => pressed && styles.secondaryPressed}
+              style={({ pressed }) => [
+                styles.registerButton,
+                pressed && styles.secondaryPressed,
+              ]}
             >
-              <View className="items-center">
-                <Text className="text-base font-extrabold text-forest">
-                  Sign Up
-                </Text>
-                <Text className="text-[10px] font-semibold tracking-wide text-muted">
-                  CREATE ACCOUNT
-                </Text>
-              </View>
-              <ArrowRight color={colors.primary} size={18} strokeWidth={2.2} />
+              <UserRoundPlus
+                color={colors.forest}
+                size={21}
+                strokeWidth={2.2}
+              />
+              <Text className="text-base font-extrabold text-forest">
+                Create my AgriTrack account
+              </Text>
             </Pressable>
+            <Text className="pt-1 text-center text-[9px] font-medium text-white/75">
+              Photo by Øyvind Holmstad · CC BY-SA 4.0
+            </Text>
           </View>
-        </View>
-
-        <Text className="pt-3 text-center text-xs font-medium text-muted">
-          Thoughtfully made for local farmers
-        </Text>
-      </ScrollView>
-    </SafeAreaView>
+        </ScrollView>
+      </SafeAreaView>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
+  background: {
+    flex: 1,
+    backgroundColor: colors.forest,
+  },
+  scrim: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(11, 34, 22, 0.30)',
+  },
   safeArea: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: 'transparent',
   },
   content: {
     flexGrow: 1,
     justifyContent: 'space-between',
     paddingHorizontal: spacing.xl,
-    paddingTop: spacing.md,
+    paddingTop: spacing.xl,
     paddingBottom: spacing.lg,
   },
-  buttonPressed: {
+  main: {
+    alignItems: 'center',
+  },
+  brand: {
+    alignItems: 'center',
+    marginTop: spacing.sm,
+  },
+  brandMark: {
+    width: 72,
+    height: 72,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.65)',
+    borderRadius: radii.xl,
+    backgroundColor: 'rgba(24,62,41,0.55)',
+  },
+  message: {
+    width: '100%',
+    marginTop: 34,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.38)',
+    borderRadius: 24,
+    backgroundColor: 'rgba(16,41,31,0.62)',
+    shadowColor: colors.forestDeep,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 14,
+    elevation: 3,
+  },
+  actions: {
+    gap: spacing.md,
+    marginTop: spacing.xl,
+  },
+  loginButton: {
+    minHeight: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.45)',
+    borderRadius: radii.xl,
     backgroundColor: colors.primaryDark,
+    shadowColor: colors.forestDeep,
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.24,
+    shadowRadius: 10,
+    elevation: 5,
+  },
+  registerButton: {
+    minHeight: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.84)',
+    borderRadius: radii.xl,
+    backgroundColor: 'rgba(247,242,230,0.94)',
+  },
+  primaryPressed: {
+    backgroundColor: colors.forestDeep,
   },
   secondaryPressed: {
-    backgroundColor: colors.primarySoft,
+    backgroundColor: colors.sage,
   },
   error: {
+    width: '100%',
+    marginTop: spacing.lg,
     padding: spacing.md,
     borderWidth: 1,
-    borderColor: 'rgba(140, 81, 71, 0.18)',
-    borderRadius: 16,
-    backgroundColor: '#F8F1EA',
+    borderColor: 'rgba(255,255,255,0.48)',
+    borderRadius: radii.lg,
+    backgroundColor: 'rgba(255,248,241,0.94)',
     color: colors.danger,
     fontSize: 14,
     lineHeight: 21,

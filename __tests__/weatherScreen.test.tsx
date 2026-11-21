@@ -8,11 +8,16 @@ import {
 } from '../src/services/weatherService';
 import type { FarmRecord } from '../src/types/farm';
 
+const mockNavigate = jest.fn();
+
 jest.mock('@react-navigation/native', () => {
   const { useEffect } = require('react');
   return {
     useFocusEffect: (callback: () => (() => void) | void) =>
       useEffect(callback, [callback]),
+    useNavigation: () => ({
+      getParent: () => ({ navigate: mockNavigate }),
+    }),
   };
 });
 
@@ -190,34 +195,32 @@ test('weather farm selector keeps the farm name and chevron on the value row', (
   const valueRow = trigger.find(
     node => node.props.style?.flexDirection === 'row',
   );
-  expect(valueRow.findAll(
-    node => node.children.join('') === farmWithPendingSync.farm_name,
-  )).toHaveLength(1);
+  expect(
+    valueRow.findAll(
+      node => node.children.join('') === farmWithPendingSync.farm_name,
+    ),
+  ).toHaveLength(1);
   expect(valueRow.findAll(node => node.props.size === 20)).toHaveLength(1);
-  expect(trigger.findAll(
-    node => node.children.join('') === 'Forecast location',
-  )).toHaveLength(1);
+  expect(
+    trigger.findAll(node => node.children.join('') === 'Forecast location'),
+  ).toHaveLength(1);
 
-  expect(trigger.findAll(
-    node => node.children.join('') === 'Pending sync',
-  )).toHaveLength(0);
-  expect(renderer.root.findAll(
-    node => node.children.join('') === 'Pending sync',
-  )).toHaveLength(1);
+  expect(
+    trigger.findAll(node => node.children.join('') === 'Pending sync'),
+  ).toHaveLength(0);
+  expect(
+    renderer.root.findAll(node => node.children.join('') === 'Pending sync'),
+  ).toHaveLength(1);
   ReactTestRenderer.act(() => renderer.unmount());
 });
 
-function findText(
-  renderer: ReactTestRenderer.ReactTestRenderer,
-  text: string,
-) {
-  return renderer.root.findAll(
-    node => node.children.join('').includes(text),
-  );
+function findText(renderer: ReactTestRenderer.ReactTestRenderer, text: string) {
+  return renderer.root.findAll(node => node.children.join('').includes(text));
 }
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockNavigate.mockClear();
   jest.mocked(getFarms).mockResolvedValue(makeFarmReadResult([carmenFarm]));
 });
 
@@ -252,7 +255,10 @@ test('shows an API error and retry starts a fresh weather request', async () => 
   const renderer = await renderWeatherScreen();
 
   expect(findText(renderer, 'Forecast didn’t update')).toHaveLength(1);
-  expect(findText(renderer, 'Weather service unavailable.')).toHaveLength(1);
+  expect(
+    findText(renderer, 'Check your connection, then try again.'),
+  ).toHaveLength(1);
+  expect(findText(renderer, 'Weather service unavailable.')).toHaveLength(0);
   await ReactTestRenderer.act(async () => {
     renderer.root
       .findByProps({ accessibilityLabel: 'Retry loading weather' })
@@ -280,7 +286,7 @@ test('keeps the last successful weather visible when a refresh fails', async () 
   const refreshStyle = refreshButton.props.style({ pressed: false });
   expect(refreshStyle).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ width: 44, height: 44 }),
+      expect.objectContaining({ width: 48, height: 48 }),
     ]),
   );
   expect(refreshButton.props.hitSlop).toBe(4);
@@ -316,6 +322,7 @@ test('changing farms requests new municipality coordinates and stale responses c
     renderer.root
       .findByProps({ accessibilityLabel: 'Select farm: Panglao Cacao Farm' })
       .props.onPress();
+    await new Promise<void>(resolve => setImmediate(() => resolve()));
   });
 
   expect(jest.mocked(getFarmWeather).mock.calls[0]?.[1]?.aborted).toBe(true);
@@ -368,10 +375,7 @@ test('does not abort or duplicate an active request when farms share a location'
   };
   const request = deferred<ReturnType<typeof makeWeather>>();
   jest.mocked(getFarmWeather).mockReturnValue(request.promise);
-  const renderer = await renderWeatherScreen([
-    carmenFarm,
-    secondCarmenFarm,
-  ]);
+  const renderer = await renderWeatherScreen([carmenFarm, secondCarmenFarm]);
   const requestSignal = jest.mocked(getFarmWeather).mock.calls[0]?.[1];
 
   await ReactTestRenderer.act(async () => {
@@ -389,6 +393,7 @@ test('does not abort or duplicate an active request when farms share a location'
   await ReactTestRenderer.act(async () => {
     request.resolve(makeWeather(29));
     await request.promise;
+    await new Promise<void>(resolve => setImmediate(() => resolve()));
   });
   expect(findText(renderer, '29°C')).toHaveLength(1);
   await ReactTestRenderer.act(async () => renderer.unmount());
@@ -412,5 +417,9 @@ test('shows an empty state and does not request weather when there are no farms'
   const renderer = await renderWeatherScreen([]);
   expect(findText(renderer, 'No farms added yet')).toHaveLength(1);
   expect(getFarmWeather).not.toHaveBeenCalled();
+  await ReactTestRenderer.act(async () => {
+    renderer.root.findByProps({ accessibilityRole: 'button' }).props.onPress();
+  });
+  expect(mockNavigate).toHaveBeenCalledWith('Farms');
   await ReactTestRenderer.act(async () => renderer.unmount());
 });

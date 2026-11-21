@@ -2,6 +2,7 @@ import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import LoginScreen from '../src/screens/LoginScreen';
 import AuthEntryScreen from '../src/screens/AuthEntryScreen';
+import RegisterScreen from '../src/screens/RegisterScreen';
 
 test('shows the Bohol welcome and direct Log In and Sign Up actions', () => {
   const onOpenLogin = jest.fn();
@@ -26,6 +27,16 @@ test('shows the Bohol welcome and direct Log In and Sign Up actions', () => {
   expect(
     renderer.root.findAll(
       node => node.children.join('') === 'MADE FOR BOHOL FARMS',
+    ),
+  ).toHaveLength(1);
+  expect(
+    renderer.root.findAll(
+      node => node.children.join('') === 'Log in to my farm records',
+    ),
+  ).toHaveLength(1);
+  expect(
+    renderer.root.findAll(
+      node => node.children.join('') === 'Create my AgriTrack account',
     ),
   ).toHaveLength(1);
 
@@ -69,7 +80,12 @@ test('login actions follow the password field with the required spacing', () => 
     ]),
   );
   expect(renderer.root.findByProps({ children: 'Log In' }).props.style).toEqual(
-    expect.arrayContaining([expect.objectContaining({ textAlign: 'center' })]),
+    expect.objectContaining({
+      textAlign: 'center',
+      textAlignVertical: 'center',
+      includeFontPadding: false,
+      lineHeight: 20,
+    }),
   );
   expect(
     renderer.root.findByProps({ testID: 'login-button-frame' }).props.style,
@@ -77,7 +93,7 @@ test('login actions follow the password field with the required spacing', () => 
     expect.objectContaining({
       width: '100%',
       height: 56,
-      marginTop: 18,
+      marginTop: 16,
     }),
   );
   expect(
@@ -87,13 +103,51 @@ test('login actions follow the password field with the required spacing', () => 
     accessibilityLabel: 'Email address',
   });
   expect(emailInput.props.style).toEqual(
-    expect.arrayContaining([expect.objectContaining({ marginBottom: 14 })]),
+    expect.objectContaining({ minHeight: 52, flex: 1 }),
   );
   const passwordInput = renderer.root.findByProps({
     accessibilityLabel: 'Password',
   });
   expect(passwordInput.props.style).toEqual(
-    expect.arrayContaining([expect.objectContaining({ marginBottom: 0 })]),
+    expect.objectContaining({ minHeight: 52, flex: 1 }),
   );
+  ReactTestRenderer.act(() => renderer.unmount());
+});
+
+test('register screen keeps all required fields and account navigation visible', () => {
+  const onOpenLogin = jest.fn();
+  const onBackToEntry = jest.fn();
+  let renderer!: ReactTestRenderer.ReactTestRenderer;
+  ReactTestRenderer.act(() => {
+    renderer = ReactTestRenderer.create(
+      <RegisterScreen
+        onOpenLogin={onOpenLogin}
+        onBackToEntry={onBackToEntry}
+        onAuthenticated={() => undefined}
+      />,
+    );
+  });
+
+  for (const accessibilityLabel of [
+    'Full name, required',
+    'Phone number',
+    'Choose a municipality or city in Bohol',
+    'Email address, required',
+    'Password, required',
+    'Confirm password, required',
+  ]) {
+    expect(renderer.root.findByProps({ accessibilityLabel })).toBeTruthy();
+  }
+
+  ReactTestRenderer.act(() => {
+    renderer.root
+      .findByProps({ accessibilityLabel: 'Log in to AgriTrack' })
+      .props.onPress();
+    renderer.root
+      .findByProps({ accessibilityLabel: 'Back to sign in options' })
+      .props.onPress();
+  });
+  expect(onOpenLogin).toHaveBeenCalledTimes(1);
+  expect(onBackToEntry).toHaveBeenCalledTimes(1);
   ReactTestRenderer.act(() => renderer.unmount());
 });

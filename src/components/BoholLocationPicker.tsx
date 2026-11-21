@@ -61,10 +61,12 @@ function BoholLocationPicker({
         accessibilityRole="button"
         accessibilityLabel={
           selectedLocation
-            ? `${variant === 'auth' ? 'Bohol location' : 'Farm location'}: ${formatBoholLocation(selectedLocation)}`
+            ? `${
+                variant === 'auth' ? 'Bohol location' : 'Farm location'
+              }: ${formatBoholLocation(selectedLocation)}`
             : variant === 'auth'
-              ? 'Choose a municipality or city in Bohol'
-              : 'Choose a farm location in Bohol'
+            ? 'Choose a municipality or city in Bohol'
+            : 'Choose a farm location in Bohol'
         }
         accessibilityHint="Opens the list of Bohol municipalities and Tagbilaran City"
         onPress={() => setIsOpen(true)}
@@ -74,20 +76,23 @@ function BoholLocationPicker({
           variant === 'profile' && styles.profileTrigger,
           variant === 'auth' && styles.authTrigger,
           pressed && styles.triggerPressed,
-        ]}>
+        ]}
+      >
         <View style={styles.triggerText}>
-          {variant === 'default' || variant === 'auth' ? (
-            <Text style={styles.triggerLabel}>
-              {variant === 'auth' ? 'Bohol location' : 'Farm location'}
-            </Text>
+          {variant === 'default' ? (
+            <Text style={styles.triggerLabel}>Farm location</Text>
           ) : null}
           <Text
             style={[
               styles.triggerValue,
+              variant === 'auth' && styles.authTriggerValue,
               !selectedLocation && styles.placeholder,
-            ]}>
+            ]}
+          >
             {selectedLocation
               ? formatBoholLocation(selectedLocation)
+              : variant === 'auth'
+              ? 'Choose your municipality in Bohol'
               : 'Choose a municipality or city'}
           </Text>
         </View>
@@ -97,7 +102,8 @@ function BoholLocationPicker({
       <Modal
         visible={isOpen}
         animationType="slide"
-        onRequestClose={closePicker}>
+        onRequestClose={closePicker}
+      >
         <SafeAreaView style={styles.modalSafeArea}>
           <View style={styles.modalHeader}>
             <View style={styles.headerText}>
@@ -112,7 +118,8 @@ function BoholLocationPicker({
               accessibilityLabel="Close location list"
               onPress={closePicker}
               hitSlop={8}
-              style={styles.closeButton}>
+              style={styles.closeButton}
+            >
               <Text style={styles.closeText}>Close</Text>
             </Pressable>
           </View>
@@ -155,12 +162,14 @@ function BoholLocationPicker({
                     styles.locationOption,
                     isSelected && styles.locationSelected,
                     pressed && styles.locationPressed,
-                  ]}>
+                  ]}
+                >
                   <Text
                     style={[
                       styles.locationName,
                       isSelected && styles.locationNameSelected,
-                    ]}>
+                    ]}
+                  >
                     {item}
                   </Text>
                   <Text style={styles.locationProvince}>{BOHOL_PROVINCE}</Text>
@@ -205,9 +214,9 @@ const styles = StyleSheet.create({
   authTrigger: {
     minHeight: 62,
     marginBottom: spacing.md,
-    borderColor: colors.border,
+    borderColor: 'rgba(255,255,255,0.88)',
     borderRadius: radii.lg,
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    backgroundColor: 'rgba(255,255,255,0.73)',
   },
   triggerText: {
     flex: 1,
@@ -223,6 +232,9 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: typography.small,
     lineHeight: 20,
+  },
+  authTriggerValue: {
+    marginTop: 0,
   },
   placeholder: {
     color: colors.textMuted,

@@ -116,15 +116,16 @@ function StatusLabel({
 
   return (
     <View
-      className={
-        variant === 'crop'
-          ? 'self-start rounded-full border border-white/60 px-2.5 py-1'
-          : 'mt-2 self-start rounded-full border border-white/60 px-3 py-1.5'
-      }
-      style={{ backgroundColor: toneStyle.backgroundColor }}>
+      className={[
+        'self-start rounded-full border border-white/60 px-2.5 py-1',
+        variant === 'crop' ? '' : 'mt-2',
+      ].join(' ')}
+      style={{ backgroundColor: toneStyle.backgroundColor }}
+    >
       <Text
         className="text-[10px] font-extrabold tracking-wide"
-        style={{ color: toneStyle.color }}>
+        style={{ color: toneStyle.color }}
+      >
         {label}
       </Text>
     </View>

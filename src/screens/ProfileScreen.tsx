@@ -215,7 +215,7 @@ function ProfileScreen() {
             <View style={styles.profileCardFooter}>
               <View style={styles.heroLocation}>
                 <MapPin
-                  color={colors.primary}
+                  color={colors.sageBright}
                   size={15}
                   strokeWidth={2}
                 />
@@ -480,9 +480,9 @@ const styles = StyleSheet.create({
   profileCard: {
     padding: spacing.lg,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.92)',
+    borderColor: 'rgba(255,255,255,0.18)',
     borderRadius: 28,
-    backgroundColor: 'rgba(255,254,250,0.86)',
+    backgroundColor: 'rgba(16,41,31,0.96)',
     shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.16,
@@ -500,8 +500,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: radii.pill,
     borderWidth: 1,
-    borderColor: 'rgba(78,139,84,0.2)',
-    backgroundColor: 'rgba(229,238,228,0.78)',
+    borderColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: 'rgba(255,255,255,0.1)',
   },
   avatarInner: {
     width: 56,
@@ -509,7 +509,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.pill,
-    backgroundColor: 'rgba(255,255,255,0.92)',
+    backgroundColor: 'rgba(255,255,255,0.94)',
   },
   avatarText: {
     color: colors.primary,
@@ -524,20 +524,20 @@ const styles = StyleSheet.create({
   },
   identityEyebrow: {
     marginBottom: spacing.xs,
-    color: colors.sageDark,
+    color: colors.sageBright,
     fontSize: typography.caption,
     fontWeight: '700',
     letterSpacing: 1,
   },
   profileName: {
-    color: colors.forest,
+    color: colors.surface,
     fontSize: typography.title,
     fontWeight: '700',
     lineHeight: 34,
   },
   profileLocation: {
     flex: 1,
-    color: colors.textMuted,
+    color: 'rgba(255,255,255,0.78)',
     fontSize: typography.small,
     fontWeight: '600',
     lineHeight: 20,
@@ -556,7 +556,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.lg,
     paddingTop: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(40,84,60,0.14)',
+    borderTopColor: 'rgba(255,255,255,0.18)',
   },
   editButton: {
     minHeight: 44,

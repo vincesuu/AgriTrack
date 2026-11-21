@@ -1,5 +1,6 @@
 import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
+import { Alert } from 'react-native';
 import FarmsScreen from '../src/screens/FarmsScreen';
 import {
   createFarm,
@@ -129,6 +130,7 @@ async function submitFarm(
 }
 
 beforeEach(() => {
+  jest.restoreAllMocks();
   jest.clearAllMocks();
   jest.mocked(getFarms).mockResolvedValue(freshFarms([]));
   const mutationResult: FarmMutationResult = {
@@ -152,11 +154,16 @@ test('creates farms with null legacy coordinates', async () => {
 
 test('preserves existing farm coordinates when editing without coordinate inputs', async () => {
   const renderer = await openCreateForm([existingFarm]);
+  const alertMock = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   await ReactTestRenderer.act(async () => {
     renderer.root
-      .findByProps({ accessibilityLabel: 'Edit Rice Farm' })
+      .findByProps({ accessibilityLabel: 'Actions for Rice Farm' })
       .props.onPress();
   });
+  const actions = alertMock.mock.calls[0][2];
+  const editAction = actions?.find(action => action.text === 'Edit farm');
+  expect(editAction?.onPress).toBeDefined();
+  await ReactTestRenderer.act(async () => editAction?.onPress?.());
   await submitFarm(renderer, 'Save farm changes');
 
   expect(updateFarm).toHaveBeenCalledWith(
@@ -168,5 +175,26 @@ test('preserves existing farm coordinates when editing without coordinate inputs
     existingFarm,
   );
   expect(createFarm).not.toHaveBeenCalled();
+  await ReactTestRenderer.act(async () => renderer.unmount());
+});
+
+test('opens selected farm record details from its card action', async () => {
+  jest.mocked(getFarms).mockResolvedValue(freshFarms([existingFarm]));
+  let renderer!: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(async () => {
+    renderer = ReactTestRenderer.create(<FarmsScreen />);
+  });
+
+  await ReactTestRenderer.act(async () => {
+    renderer.root
+      .findByProps({ accessibilityLabel: 'Open farm records for Rice Farm' })
+      .props.onPress();
+  });
+
+  expect(
+    renderer.root.findByProps({
+      accessibilityLabel: 'Done viewing farm details',
+    }),
+  ).toBeDefined();
   await ReactTestRenderer.act(async () => renderer.unmount());
 });

@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import {
   ActivityIndicator,
   Alert,
@@ -24,6 +25,7 @@ import {
   X,
 } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
+import AgriculturalThumbnail from '../components/AgriculturalThumbnail';
 import ActivityCropSelector from '../components/ActivityCropSelector';
 import CachedDataNotice from '../components/CachedDataNotice';
 import EmptyState from '../components/EmptyState';
@@ -35,6 +37,7 @@ import SectionHeading from '../components/SectionHeading';
 import FeatureIcon from '../components/FeatureIcon';
 import StatusLabel from '../components/StatusLabel';
 import SyncNotice from '../components/SyncNotice';
+import { getBoholFieldThumbnail } from '../constants/agriculturalImages';
 import type { ActivityWithSyncStatus } from '../services/offlineQueueService';
 import { colors, radii, spacing, typography } from '../constants/theme';
 import { getCrops } from '../services/cropService';
@@ -47,12 +50,10 @@ import {
   updateActivity,
 } from '../services/activityService';
 import { syncPendingOperations } from '../services/offlineSyncService';
-import type {
-  ActivityType,
-  CreateActivityInput,
-} from '../types/activity';
+import type { ActivityType, CreateActivityInput } from '../types/activity';
 import type { Crop } from '../types/crop';
 import type { FarmRecord } from '../types/farm';
+import type { RootTabParamList } from '../navigation/types';
 
 const ACTIVITY_TYPES: ActivityType[] = [
   'Land Preparation',
@@ -64,6 +65,11 @@ const ACTIVITY_TYPES: ActivityType[] = [
   'Harvesting',
   'Other',
 ];
+
+type ActivitiesNavigation = BottomTabNavigationProp<
+  RootTabParamList,
+  'Activities'
+>;
 
 type ActivityFormValues = {
   farmId: string | null;
@@ -182,6 +188,7 @@ function formatActivityDate(value: string): string {
 }
 
 function ActivityScreen() {
+  const navigation = useNavigation<ActivitiesNavigation>();
   const [activities, setActivities] = useState<ActivityWithSyncStatus[]>([]);
   const [farms, setFarms] = useState<FarmRecord[]>([]);
   const [crops, setCrops] = useState<Crop[]>([]);
@@ -300,9 +307,7 @@ function ActivityScreen() {
           'Could not refresh activities. Showing saved activity data.',
         );
       } else {
-        setLoadError(
-          getErrorMessage(error, 'Could not load farm activities.'),
-        );
+        setLoadError(getErrorMessage(error, 'Could not load farm activities.'));
       }
     } finally {
       if (isCurrent()) {
@@ -416,7 +421,9 @@ function ActivityScreen() {
           activity => activity.id === editingActivityId,
         );
         if (!currentActivity) {
-          setFormError('This activity is no longer available. Reload and try again.');
+          setFormError(
+            'This activity is no longer available. Reload and try again.',
+          );
           return;
         }
         const result = await updateActivity(
@@ -433,9 +440,7 @@ function ActivityScreen() {
         );
       } else {
         const result = await createActivity(input);
-        setActivities(current =>
-          sortActivities([result.activity, ...current]),
-        );
+        setActivities(current => sortActivities([result.activity, ...current]));
       }
       await refreshQueueSummary();
       closeForm();
@@ -497,7 +502,8 @@ function ActivityScreen() {
       variant="activities"
       title="Activities"
       subtitle="A thoughtful log of the work happening across your farms."
-      keyboardShouldPersistTaps="handled">
+      keyboardShouldPersistTaps="handled"
+    >
       <CachedDataNotice visible={showingSavedData} />
       <SyncNotice
         itemLabel="activity"
@@ -522,7 +528,9 @@ function ActivityScreen() {
               <>
                 <Text style={styles.countValue}>{activities.length}</Text>
                 <Text style={styles.countLabel}>
-                  {activities.length === 1 ? 'recorded entry' : 'recorded entries'}
+                  {activities.length === 1
+                    ? 'recorded entry'
+                    : 'recorded entries'}
                 </Text>
               </>
             )}
@@ -564,7 +572,8 @@ function ActivityScreen() {
             style={[
               styles.outlineButtonText,
               !isFormOpen && styles.primaryButtonText,
-            ]}>
+            ]}
+          >
             {isFormOpen ? 'Cancel' : 'Add activity'}
           </Text>
         </Pressable>
@@ -646,13 +655,16 @@ function ActivityScreen() {
                       disabled: isMutationInProgress,
                     }}
                     disabled={isMutationInProgress}
-                    onPress={() => updateFormValue('activityType', activityType)}
+                    onPress={() =>
+                      updateFormValue('activityType', activityType)
+                    }
                     style={({ pressed }) => [
                       styles.typeOption,
                       selected && styles.typeSelected,
                       pressed && styles.typePressed,
                       isMutationInProgress && styles.disabled,
-                    ]}>
+                    ]}
+                  >
                     <ActivityIcon
                       color={selected ? colors.sageBright : colors.sageDark}
                       size={16}
@@ -662,7 +674,8 @@ function ActivityScreen() {
                       style={[
                         styles.typeText,
                         selected && styles.typeTextSelected,
-                      ]}>
+                      ]}
+                    >
                       {activityType}
                     </Text>
                   </Pressable>
@@ -689,7 +702,9 @@ function ActivityScreen() {
                 className="mb-3 min-h-[52px] rounded-2xl border border-line bg-background px-4 text-sm text-text"
                 value={formValues.activityDate}
               />
-              <Text style={styles.dateHint}>Use year-month-day (YYYY-MM-DD).</Text>
+              <Text style={styles.dateHint}>
+                Use year-month-day (YYYY-MM-DD).
+              </Text>
             </View>
           </View>
 
@@ -767,13 +782,17 @@ function ActivityScreen() {
           <EmptyState
             title="Add a farm before recording activities"
             description="Create a farm in the Farms tab first. You can then record farm-wide work or link it to one of that farm's crops."
+            actionLabel="Go to Farms"
+            onAction={() => navigation.navigate('Farms')}
           />
         </View>
       ) : activities.length === 0 ? (
         <View style={styles.emptyState}>
           <EmptyState
             title="No activities recorded yet"
-            description="Add an activity to keep a record of work done on your farms."
+            description="Add an activity to keep a clear record of work on your farms."
+            actionLabel="Add an activity"
+            onAction={openCreateForm}
           />
         </View>
       ) : (
@@ -788,21 +807,14 @@ function ActivityScreen() {
               <RecordListRow
                 key={activity.id}
                 isLast={index === activities.length - 1}
-                variant="card"
+                variant="activity"
               >
                 <View style={styles.logEntry}>
-                  <View style={styles.timelineRail}>
-                    <View style={styles.activityIcon}>
-                      <ActivityIcon
-                        color={colors.primary}
-                        size={18}
-                        strokeWidth={2}
-                      />
-                    </View>
-                    {index < activities.length - 1 ? (
-                      <View style={styles.timelineLine} />
-                    ) : null}
-                  </View>
+                  <AgriculturalThumbnail
+                    source={getBoholFieldThumbnail(index + 2)}
+                    icon={ActivityIcon}
+                    style={styles.activityThumbnail}
+                  />
                   <View style={styles.activityContent}>
                     <View style={styles.activityHeading}>
                       <Text style={styles.activityType}>
@@ -818,10 +830,14 @@ function ActivityScreen() {
                               activity.syncStatus === 'failed'
                                 ? 'Sync failed'
                                 : activity.syncStatus === 'syncing'
-                                  ? 'Syncing'
-                                  : 'Pending sync'
+                                ? 'Syncing'
+                                : 'Pending sync'
                             }
-                            tone={activity.syncStatus === 'failed' ? 'amber' : 'green'}
+                            tone={
+                              activity.syncStatus === 'failed'
+                                ? 'amber'
+                                : 'green'
+                            }
                           />
                         ) : null}
                       </View>
@@ -829,7 +845,7 @@ function ActivityScreen() {
                     <View style={styles.contextRows}>
                       <View style={styles.contextRow}>
                         <MapPin
-                          color={colors.sageDark}
+                          color={colors.sageBright}
                           size={14}
                           strokeWidth={2}
                         />
@@ -840,7 +856,7 @@ function ActivityScreen() {
                       </View>
                       <View style={styles.contextRow}>
                         <Sprout
-                          color={colors.sageDark}
+                          color={colors.sageBright}
                           size={14}
                           strokeWidth={2}
                         />
@@ -848,7 +864,8 @@ function ActivityScreen() {
                           style={[
                             styles.contextText,
                             !activity.crop_id && styles.generalActivityText,
-                          ]}>
+                          ]}
+                        >
                           {cropName ??
                             (activity.crop_id
                               ? 'Crop no longer available'
@@ -857,9 +874,7 @@ function ActivityScreen() {
                       </View>
                     </View>
                     {activity.notes ? (
-                      <Text
-                        numberOfLines={3}
-                        style={styles.notesPreview}>
+                      <Text numberOfLines={3} style={styles.notesPreview}>
                         {activity.notes}
                       </Text>
                     ) : null}
@@ -1180,30 +1195,13 @@ const styles = StyleSheet.create({
   },
   logEntry: {
     flexDirection: 'row',
-    alignItems: 'stretch',
+    alignItems: 'flex-start',
     gap: spacing.md,
   },
-  timelineRail: {
-    width: 34,
-    alignItems: 'center',
-  },
-  activityIcon: {
-    zIndex: 1,
-    width: 34,
-    height: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.pill,
-    backgroundColor: colors.primarySoft,
-  },
-  timelineLine: {
-    position: 'absolute',
-    top: 38,
-    bottom: -spacing.lg,
-    width: 1,
-    backgroundColor: colors.border,
+  activityThumbnail: {
+    width: 82,
+    height: 96,
+    flexShrink: 0,
   },
   activityContent: {
     flex: 1,
@@ -1211,14 +1209,14 @@ const styles = StyleSheet.create({
   },
   activityHeading: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: spacing.md,
     minHeight: 34,
   },
   activityType: {
     flex: 1,
-    color: colors.text,
+    color: colors.surface,
     fontSize: typography.subtitle,
     fontWeight: '700',
     lineHeight: 24,
@@ -1228,7 +1226,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   dateText: {
-    color: colors.sageDark,
+    color: colors.sageBright,
     fontSize: typography.caption,
     fontWeight: '700',
     lineHeight: 20,
@@ -1238,7 +1236,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     paddingTop: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
+    borderTopColor: 'rgba(255,255,255,0.18)',
   },
   contextRow: {
     flexDirection: 'row',
@@ -1247,22 +1245,22 @@ const styles = StyleSheet.create({
   },
   contextText: {
     flex: 1,
-    color: colors.primary,
+    color: 'rgba(255,255,255,0.86)',
     fontSize: typography.small,
     fontWeight: '600',
     lineHeight: 20,
   },
   generalActivityText: {
-    color: colors.textMuted,
+    color: 'rgba(255,255,255,0.62)',
     fontWeight: '500',
   },
   notesPreview: {
     marginTop: spacing.md,
     padding: spacing.md,
     borderLeftWidth: 2,
-    borderLeftColor: colors.sageDark,
-    backgroundColor: '#F8F9F6',
-    color: colors.textMuted,
+    borderLeftColor: colors.sageBright,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    color: 'rgba(255,255,255,0.78)',
     fontSize: typography.small,
     lineHeight: 20,
   },
@@ -1273,7 +1271,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
     paddingTop: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
+    borderTopColor: 'rgba(255,255,255,0.18)',
   },
 });
 

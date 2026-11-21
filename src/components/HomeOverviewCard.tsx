@@ -17,7 +17,7 @@ type CropCardProps = {
 
 function HomeFarmCard({ farm }: FarmCardProps) {
   return (
-    <View className="w-[48%] overflow-hidden rounded-[26px] border border-white/90 bg-white/85 shadow-md">
+    <View className="w-[48%] overflow-hidden rounded-[24px] border border-earth-light bg-earth-light/70 shadow-sm">
       <View className="h-1 bg-leaf" />
       <View className="min-h-[153px] p-3">
         <View className="mb-3 flex-row items-start justify-between gap-2">
@@ -47,7 +47,10 @@ function HomeFarmCard({ farm }: FarmCardProps) {
         </View>
         <View className="mt-3 flex-row items-center gap-1.5 border-t border-line pt-2">
           <Sprout color={colors.primary} size={14} strokeWidth={2} />
-          <Text numberOfLines={1} className="flex-1 text-xs font-semibold text-primary">
+          <Text
+            numberOfLines={1}
+            className="flex-1 text-xs font-semibold text-primary"
+          >
             {farm.primary_crop}
           </Text>
         </View>
@@ -57,8 +60,8 @@ function HomeFarmCard({ farm }: FarmCardProps) {
               farm.syncStatus === 'failed'
                 ? 'Sync failed'
                 : farm.syncStatus === 'syncing'
-                  ? 'Syncing'
-                  : 'Pending sync'
+                ? 'Syncing'
+                : 'Pending sync'
             }
             tone={farm.syncStatus === 'failed' ? 'amber' : 'green'}
           />
@@ -70,7 +73,7 @@ function HomeFarmCard({ farm }: FarmCardProps) {
 
 function HomeCropCard({ crop, farmName, expectedHarvest }: CropCardProps) {
   return (
-    <View className="w-[48%] overflow-hidden rounded-[26px] border border-white/90 bg-white/85 shadow-md">
+    <View className="w-[48%] overflow-hidden rounded-[22px] border border-sage-light bg-sage-light/70 shadow-sm">
       <View className="h-1 bg-sage-bright" />
       <View className="min-h-[153px] p-3">
         <View className="mb-3 flex-row items-start justify-between gap-2">
@@ -99,8 +102,8 @@ function HomeCropCard({ crop, farmName, expectedHarvest }: CropCardProps) {
               crop.syncStatus === 'failed'
                 ? 'Sync failed'
                 : crop.syncStatus === 'syncing'
-                  ? 'Syncing'
-                  : 'Pending sync'
+                ? 'Syncing'
+                : 'Pending sync'
             }
             tone={crop.syncStatus === 'failed' ? 'amber' : 'green'}
           />

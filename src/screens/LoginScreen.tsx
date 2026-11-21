@@ -7,6 +7,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { LockKeyhole, Mail } from 'lucide-react-native';
 import AuthScreenLayout, { authStyles } from '../components/AuthScreenLayout';
 import { colors, radii, spacing } from '../constants/theme';
 import { login } from '../services/authService';
@@ -57,52 +58,57 @@ function LoginScreen({
   return (
     <AuthScreenLayout
       title="Welcome back"
-      subtitle="Sign in to stay connected with your farm in Bohol."
+      subtitle="Good to see you again! Log in to access your AgriTrack farm records."
       prompt="New to AgriTrack?"
-      actionLabel="Create account"
+      actionLabel="Create an account"
       onAction={onOpenRegister}
       onBackToEntry={onBackToEntry}
+      backgroundSource={require('../assets/auth/auth-login-bohol-rice-path.jpg')}
       hideFooter
     >
-      <View
-        className="rounded-[24px] border border-line bg-surface shadow-sm"
-        style={authStyles.loginCard}
-      >
-        <Text style={authStyles.label}>Email address</Text>
-        <TextInput
-          accessibilityLabel="Email address"
-          autoCapitalize="none"
-          autoComplete="email"
-          autoCorrect={false}
-          editable={!isSubmitting}
-          keyboardType="email-address"
-          onChangeText={setEmail}
-          placeholder="name@example.com"
-          placeholderTextColor={colors.textMuted}
-          returnKeyType="next"
-          className="min-h-14 rounded-2xl border border-line bg-surface-muted px-4 text-text"
-          style={[authStyles.input, styles.emailInput]}
-          textContentType="emailAddress"
-          value={email}
-        />
+      <View style={styles.form}>
+        <View className="flex-row items-center rounded-2xl border border-white/80 bg-white/75 px-3">
+          <Mail color={colors.forest} size={19} strokeWidth={2} />
+          <TextInput
+            accessibilityLabel="Email address"
+            autoCapitalize="none"
+            autoComplete="email"
+            autoCorrect={false}
+            editable={!isSubmitting}
+            keyboardType="email-address"
+            onChangeText={setEmail}
+            placeholder="Enter your email address"
+            placeholderTextColor={colors.textMuted}
+            returnKeyType="next"
+            className="min-h-[54px] flex-1 pl-2 text-sm text-text"
+            style={authStyles.inlineInput}
+            textContentType="emailAddress"
+            value={email}
+          />
+        </View>
 
-        <Text style={authStyles.label}>Password</Text>
-        <TextInput
-          accessibilityLabel="Password"
-          autoCapitalize="none"
-          autoComplete="password"
-          editable={!isSubmitting}
-          onChangeText={setPassword}
-          onSubmitEditing={handleLogin}
-          placeholder="Enter your password"
-          placeholderTextColor={colors.textMuted}
-          returnKeyType="go"
-          secureTextEntry
-          className="min-h-14 rounded-2xl border border-line bg-surface-muted px-4 text-text"
-          style={[authStyles.input, styles.passwordInput]}
-          textContentType="password"
-          value={password}
-        />
+        <View
+          className="mt-3 flex-row items-center rounded-2xl border border-white/80 bg-white/75 px-3"
+          style={styles.passwordRow}
+        >
+          <LockKeyhole color={colors.forest} size={19} strokeWidth={2} />
+          <TextInput
+            accessibilityLabel="Password"
+            autoCapitalize="none"
+            autoComplete="password"
+            editable={!isSubmitting}
+            onChangeText={setPassword}
+            onSubmitEditing={handleLogin}
+            placeholder="Enter your password"
+            placeholderTextColor={colors.textMuted}
+            returnKeyType="go"
+            secureTextEntry
+            className="min-h-[54px] flex-1 pl-2 text-sm text-text"
+            style={authStyles.inlineInput}
+            textContentType="password"
+            value={password}
+          />
+        </View>
 
         {errorMessage ? (
           <Text accessibilityRole="alert" style={authStyles.error}>
@@ -119,30 +125,29 @@ function LoginScreen({
             onPress={handleLogin}
             style={({ pressed }) => [
               styles.loginButton,
-              pressed && !isSubmitting && styles.loginButtonPressed,
-              isSubmitting && styles.loginButtonDisabled,
+              pressed && !isSubmitting && authStyles.submitPressed,
+              isSubmitting && authStyles.submitDisabled,
             ]}
           >
             {isSubmitting ? (
               <ActivityIndicator color={colors.surface} />
             ) : (
-              <Text style={[authStyles.submitText, styles.loginButtonText]}>
-                Log In
-              </Text>
+              <Text style={styles.loginButtonText}>Log In</Text>
             )}
           </Pressable>
         </View>
+
         <View style={styles.registerPrompt}>
-          <Text className="text-sm text-muted">New to AgriTrack?</Text>
+          <Text className="text-sm text-white/85">New to AgriTrack?</Text>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Create account"
             onPress={onOpenRegister}
             hitSlop={8}
-            style={styles.registerAction}
+            className="min-h-11 justify-center px-1"
           >
-            <Text className="text-sm font-extrabold text-primary">
-              Create account
+            <Text className="text-sm font-extrabold text-sage-bright underline">
+              Create an account
             </Text>
           </Pressable>
         </View>
@@ -152,16 +157,16 @@ function LoginScreen({
 }
 
 const styles = StyleSheet.create({
-  emailInput: {
-    marginBottom: 14,
+  form: {
+    width: '100%',
   },
-  passwordInput: {
+  passwordRow: {
     marginBottom: 0,
   },
   loginButtonFrame: {
     width: '100%',
     height: 56,
-    marginTop: 18,
+    marginTop: 16,
     overflow: 'hidden',
     borderRadius: radii.lg,
     backgroundColor: colors.primary,
@@ -179,16 +184,15 @@ const styles = StyleSheet.create({
     borderRadius: radii.lg,
     backgroundColor: colors.primary,
   },
-  loginButtonPressed: {
-    backgroundColor: colors.primaryDark,
-  },
-  loginButtonDisabled: {
-    opacity: 0.65,
-  },
   loginButtonText: {
     width: '100%',
-    alignSelf: 'center',
+    color: colors.surface,
+    fontSize: 16,
+    fontWeight: '800',
+    lineHeight: 20,
     textAlign: 'center',
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   registerPrompt: {
     flexDirection: 'row',
@@ -196,12 +200,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs,
-    marginTop: 14,
-  },
-  registerAction: {
-    minHeight: 44,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.xs,
+    marginTop: spacing.sm,
   },
 });
 

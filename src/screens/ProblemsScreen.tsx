@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import {
   ActivityIndicator,
   Alert,
@@ -50,6 +51,10 @@ import type { CropProblemWithSyncStatus } from '../services/offlineQueueService'
 import type { Crop } from '../types/crop';
 import type { FarmRecord } from '../types/farm';
 import type {
+  MoreNavigatorParamList,
+  RootTabParamList,
+} from '../navigation/types';
+import type {
   CreateCropProblemInput,
   CropProblemSeverity,
   CropProblemStatus,
@@ -73,11 +78,13 @@ const SEVERITIES: CropProblemSeverity[] = [
   'Critical',
 ];
 
+type ProblemsNavigation = BottomTabNavigationProp<
+  MoreNavigatorParamList,
+  'Problems'
+>;
+
 const STATUSES: CropProblemStatus[] = ['Open', 'Monitoring', 'Resolved'];
-const STATUS_FILTERS: Array<'All' | CropProblemStatus> = [
-  'All',
-  ...STATUSES,
-];
+const STATUS_FILTERS: Array<'All' | CropProblemStatus> = ['All', ...STATUSES];
 
 type ProblemFormValues = {
   farmId: string | null;
@@ -203,6 +210,7 @@ const problemIcons: Record<CropProblemType, LucideIcon> = {
 };
 
 function ProblemsScreen() {
+  const navigation = useNavigation<ProblemsNavigation>();
   const [farms, setFarms] = useState<FarmRecord[]>([]);
   const [crops, setCrops] = useState<Crop[]>([]);
   const [problems, setProblems] = useState<CropProblemWithSyncStatus[]>([]);
@@ -229,106 +237,106 @@ function ProblemsScreen() {
   const hasLoadedRef = useRef(false);
   const isMutationInProgress = isSaving || deletingProblemId !== null;
 
-  const loadData = useCallback(async (
-    isActive: () => boolean = () => true,
-    shouldSync = true,
-  ) => {
-    let showedCachedProblems = false;
-    setIsLoading(!hasLoadedRef.current);
-    setLoadError(null);
-    setShowingSavedData(false);
-    setSyncNotice(null);
-    let beforeNetwork: Promise<unknown> | undefined;
-    if (shouldSync) {
-      setIsSyncing(true);
-      beforeNetwork = syncPendingOperations()
-        .catch(error => {
-          if (isActive()) {
-            setSyncNotice(
-              `Could not sync yet: ${getErrorMessage(
-                error,
-                'Saved crop problem changes remain on this device.',
-              )}`,
-            );
-          }
-        })
-        .finally(() => {
-          if (isActive()) {
-            setIsSyncing(false);
-          }
-        });
-    }
-
-    try {
-      const [loadedFarms, loadedCrops, loadedProblems] = await Promise.all([
-        getFarms({
-          beforeNetwork,
-          onCachedData: cached => {
+  const loadData = useCallback(
+    async (isActive: () => boolean = () => true, shouldSync = true) => {
+      let showedCachedProblems = false;
+      setIsLoading(!hasLoadedRef.current);
+      setLoadError(null);
+      setShowingSavedData(false);
+      setSyncNotice(null);
+      let beforeNetwork: Promise<unknown> | undefined;
+      if (shouldSync) {
+        setIsSyncing(true);
+        beforeNetwork = syncPendingOperations()
+          .catch(error => {
             if (isActive()) {
-              setFarms(cached.data);
-              setShowingSavedData(true);
+              setSyncNotice(
+                `Could not sync yet: ${getErrorMessage(
+                  error,
+                  'Saved crop problem changes remain on this device.',
+                )}`,
+              );
             }
-          },
-        }),
-        getCrops({
-          beforeNetwork,
-          onCachedData: cached => {
+          })
+          .finally(() => {
             if (isActive()) {
-              setCrops(cached.data);
-              setShowingSavedData(true);
+              setIsSyncing(false);
             }
-          },
-        }),
-        getCropProblems({
-          beforeNetwork,
-          onCachedData: cached => {
-            if (isActive()) {
-              showedCachedProblems = true;
-              hasLoadedRef.current = true;
-              setProblems(sortProblems(cached.data));
-              setPendingOperations(cached.pendingOperations);
-              setFailedOperations(cached.failedOperations);
-              setShowingSavedData(true);
-              setIsLoading(false);
-            }
-          },
-        }),
-      ]);
-      if (isActive()) {
-        hasLoadedRef.current = true;
-        setFarms(loadedFarms.data);
-        setCrops(loadedCrops.data);
-        setProblems(sortProblems(loadedProblems.data));
-        setPendingOperations(loadedProblems.pendingOperations);
-        setFailedOperations(loadedProblems.failedOperations);
-        setShowingSavedData(
-          loadedFarms.source === 'cache' ||
-            loadedCrops.source === 'cache' ||
-            loadedProblems.source === 'cache',
-        );
+          });
       }
-    } catch (error) {
-      if (isActive()) {
-        if (showedCachedProblems || hasLoadedRef.current) {
-          setShowingSavedData(true);
-          setSyncNotice(
-            'Could not refresh crop problems. Showing saved reports.',
-          );
-        } else {
-          setLoadError(
-            getErrorMessage(
-              error,
-              'Could not load crop problem reports. Check your connection and try again.',
-            ),
+
+      try {
+        const [loadedFarms, loadedCrops, loadedProblems] = await Promise.all([
+          getFarms({
+            beforeNetwork,
+            onCachedData: cached => {
+              if (isActive()) {
+                setFarms(cached.data);
+                setShowingSavedData(true);
+              }
+            },
+          }),
+          getCrops({
+            beforeNetwork,
+            onCachedData: cached => {
+              if (isActive()) {
+                setCrops(cached.data);
+                setShowingSavedData(true);
+              }
+            },
+          }),
+          getCropProblems({
+            beforeNetwork,
+            onCachedData: cached => {
+              if (isActive()) {
+                showedCachedProblems = true;
+                hasLoadedRef.current = true;
+                setProblems(sortProblems(cached.data));
+                setPendingOperations(cached.pendingOperations);
+                setFailedOperations(cached.failedOperations);
+                setShowingSavedData(true);
+                setIsLoading(false);
+              }
+            },
+          }),
+        ]);
+        if (isActive()) {
+          hasLoadedRef.current = true;
+          setFarms(loadedFarms.data);
+          setCrops(loadedCrops.data);
+          setProblems(sortProblems(loadedProblems.data));
+          setPendingOperations(loadedProblems.pendingOperations);
+          setFailedOperations(loadedProblems.failedOperations);
+          setShowingSavedData(
+            loadedFarms.source === 'cache' ||
+              loadedCrops.source === 'cache' ||
+              loadedProblems.source === 'cache',
           );
         }
+      } catch (error) {
+        if (isActive()) {
+          if (showedCachedProblems || hasLoadedRef.current) {
+            setShowingSavedData(true);
+            setSyncNotice(
+              'Could not refresh crop problems. Showing saved reports.',
+            );
+          } else {
+            setLoadError(
+              getErrorMessage(
+                error,
+                'Could not load crop problem reports. Check your connection and try again.',
+              ),
+            );
+          }
+        }
+      } finally {
+        if (isActive()) {
+          setIsLoading(false);
+        }
       }
-    } finally {
-      if (isActive()) {
-        setIsLoading(false);
-      }
-    }
-  }, []);
+    },
+    [],
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -427,7 +435,9 @@ function ProblemsScreen() {
           problem => problem.id === editingProblemId,
         );
         if (!currentProblem) {
-          setFormError('This crop problem is no longer available. Reload and try again.');
+          setFormError(
+            'This crop problem is no longer available. Reload and try again.',
+          );
           return;
         }
         const result = await updateCropProblem(
@@ -522,7 +532,8 @@ function ProblemsScreen() {
       variant="problems"
       title="Crop problems"
       subtitle="Monitor field concerns and keep each crop’s report in view."
-      keyboardShouldPersistTaps="handled">
+      keyboardShouldPersistTaps="handled"
+    >
       <CachedDataNotice visible={showingSavedData} variant="prominent" />
       <SyncNotice
         itemLabel="crop problem"
@@ -568,7 +579,8 @@ function ProblemsScreen() {
             isFormOpen && styles.cancelButton,
             pressed && styles.outlinePressed,
             (isMutationInProgress || farms.length === 0) && styles.disabled,
-          ]}>
+          ]}
+        >
           {isFormOpen ? (
             <X
               color={colors.text}
@@ -588,7 +600,8 @@ function ProblemsScreen() {
             style={[
               styles.outlineButtonText,
               !isFormOpen && styles.primaryButtonText,
-            ]}>
+            ]}
+          >
             {isFormOpen ? 'Cancel' : 'Add report'}
           </Text>
         </Pressable>
@@ -661,7 +674,9 @@ function ProblemsScreen() {
               disabled={isMutationInProgress}
               options={PROBLEM_TYPES}
               selected={formValues.problemType}
-              onSelect={problemType => updateFormValue('problemType', problemType)}
+              onSelect={problemType =>
+                updateFormValue('problemType', problemType)
+              }
               variant="type"
               iconForOption={problemType => problemIcons[problemType]}
             />
@@ -693,7 +708,9 @@ function ProblemsScreen() {
               className="mb-3 min-h-[52px] rounded-2xl border border-line bg-background px-4 text-sm text-text"
               value={formValues.observedDate}
             />
-            <Text style={styles.dateHint}>Use year-month-day (YYYY-MM-DD).</Text>
+            <Text style={styles.dateHint}>
+              Use year-month-day (YYYY-MM-DD).
+            </Text>
 
             <View style={styles.notesHeading}>
               <NotebookPen color={colors.sageDark} size={17} strokeWidth={2} />
@@ -741,7 +758,9 @@ function ProblemsScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={
-              editingProblemId ? 'Save problem report changes' : 'Save problem report'
+              editingProblemId
+                ? 'Save problem report changes'
+                : 'Save problem report'
             }
             accessibilityState={{ disabled: isMutationInProgress }}
             disabled={isMutationInProgress}
@@ -750,7 +769,8 @@ function ProblemsScreen() {
               styles.saveButton,
               pressed && !isMutationInProgress && styles.savePressed,
               isMutationInProgress && styles.disabled,
-            ]}>
+            ]}
+          >
             {isSaving ? (
               <ActivityIndicator color={colors.surface} />
             ) : (
@@ -775,7 +795,8 @@ function ProblemsScreen() {
           <Pressable
             accessibilityRole="button"
             onPress={() => loadData()}
-            style={styles.retryButton}>
+            style={styles.retryButton}
+          >
             <Text style={styles.outlineButtonText}>Try again</Text>
           </Pressable>
         </View>
@@ -784,13 +805,21 @@ function ProblemsScreen() {
           <EmptyState
             title="Add a farm before reporting crop problems"
             description="Create a farm and add a crop before creating a crop problem report."
+            actionLabel="Go to Farms"
+            onAction={() =>
+              navigation
+                .getParent<BottomTabNavigationProp<RootTabParamList>>()
+                ?.navigate('Farms')
+            }
           />
         </View>
       ) : problems.length === 0 ? (
         <View style={styles.emptyState}>
           <EmptyState
             title="No problem reports yet"
-            description="Create a report to keep track of problems observed on your crops."
+            description="Record what you’ve noticed in the field and link it to an affected crop."
+            actionLabel="Add a field report"
+            onAction={openCreateForm}
           />
         </View>
       ) : (
@@ -816,19 +845,22 @@ function ProblemsScreen() {
                   styles.filterOption,
                   statusFilter === filter && styles.filterSelected,
                   pressed && styles.outlinePressed,
-                ]}>
+                ]}
+              >
                 <Text
                   style={[
                     styles.filterText,
                     statusFilter === filter && styles.filterTextSelected,
-                  ]}>
+                  ]}
+                >
                   {filter}
                 </Text>
                 <Text
                   style={[
                     styles.filterCount,
                     statusFilter === filter && styles.filterCountSelected,
-                  ]}>
+                  ]}
+                >
                   {statusCounts[filter]}
                 </Text>
               </Pressable>
@@ -846,7 +878,8 @@ function ProblemsScreen() {
                 <RecordListRow
                   key={problem.id}
                   isLast={index === visibleProblems.length - 1}
-                  variant="card">
+                  variant="problem"
+                >
                   <View style={styles.reportCard}>
                     {(() => {
                       const ProblemIcon = problemIcons[problem.problem_type];
@@ -872,10 +905,14 @@ function ProblemsScreen() {
                               problem.syncStatus === 'failed'
                                 ? 'Sync failed'
                                 : problem.syncStatus === 'syncing'
-                                  ? 'Syncing'
-                                  : 'Pending sync'
+                                ? 'Syncing'
+                                : 'Pending sync'
                             }
-                            tone={problem.syncStatus === 'failed' ? 'amber' : 'green'}
+                            tone={
+                              problem.syncStatus === 'failed'
+                                ? 'amber'
+                                : 'green'
+                            }
                           />
                         ) : null}
                       </View>
@@ -887,7 +924,8 @@ function ProblemsScreen() {
                             strokeWidth={2}
                           />
                           <Text style={styles.details}>
-                            {farmNames.get(problem.farm_id) ?? 'Farm unavailable'}
+                            {farmNames.get(problem.farm_id) ??
+                              'Farm unavailable'}
                           </Text>
                         </View>
                         <View style={styles.contextRow}>
@@ -897,7 +935,8 @@ function ProblemsScreen() {
                             strokeWidth={2}
                           />
                           <Text style={styles.cropContext}>
-                            {cropNames.get(problem.crop_id) ?? 'Crop unavailable'}
+                            {cropNames.get(problem.crop_id) ??
+                              'Crop unavailable'}
                           </Text>
                         </View>
                       </View>
@@ -906,14 +945,9 @@ function ProblemsScreen() {
                           label={problem.severity}
                           variant="problem"
                         />
-                        <StatusLabel
-                          label={problem.status}
-                          variant="problem"
-                        />
+                        <StatusLabel label={problem.status} variant="problem" />
                       </View>
-                      <Text
-                        numberOfLines={4}
-                        style={styles.description}>
+                      <Text numberOfLines={4} style={styles.description}>
                         {problem.description}
                       </Text>
                       <View style={styles.rowActions}>
@@ -1000,15 +1034,16 @@ function OptionButtons<T extends string>({
               variant === 'status' && styles.statusOptionButton,
               pressed && styles.optionPressed,
               disabled && styles.disabled,
-            ]}>
+            ]}
+          >
             {OptionIcon ? (
               <OptionIcon
                 color={
                   isSelected && variant !== 'severity'
                     ? colors.sageBright
                     : isSelected
-                      ? colors.primary
-                      : colors.sageDark
+                    ? colors.primary
+                    : colors.sageDark
                 }
                 size={16}
                 strokeWidth={1.9}
@@ -1028,7 +1063,8 @@ function OptionButtons<T extends string>({
                   variant === 'severity' &&
                   option === 'High' &&
                   styles.highTextSelected,
-              ]}>
+              ]}
+            >
               {option}
             </Text>
           </Pressable>

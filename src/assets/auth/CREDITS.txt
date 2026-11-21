@@ -1,0 +1,16 @@
+Auth screen Bohol rice-field photographs
+
+Photographer: Øyvind Holmstad
+License: Creative Commons Attribution-ShareAlike 4.0 International
+License URL: https://creativecommons.org/licenses/by-sa/4.0/
+
+1. Rice fields bohol philippines 2017
+   https://commons.wikimedia.org/wiki/File:Rice_fields_bohol_philippines_2017.jpg
+
+2. Path through the rice fields of Bohol 2017
+   https://commons.wikimedia.org/wiki/File:Path_through_the_rice_fields_of_Bohol_2017.jpg
+
+3. Rice fields of Bohol 2017 b
+   https://commons.wikimedia.org/wiki/File:Rice_fields_of_Bohol_2017_b.jpg
+
+The app uses locally bundled 1080 x 720 thumbnails from the source photographs.

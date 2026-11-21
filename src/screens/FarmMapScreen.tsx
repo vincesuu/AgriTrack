@@ -32,17 +32,17 @@ import { colors, radii, spacing, typography } from '../constants/theme';
 import { syncPendingOperations } from '../services/offlineSyncService';
 import { getFarms } from '../services/farmService';
 import type { FarmWithSyncStatus } from '../services/offlineQueueService';
-import type { RootTabParamList, MoreNavigatorParamList } from '../navigation/types';
+import type {
+  RootTabParamList,
+  MoreNavigatorParamList,
+} from '../navigation/types';
 import {
   BOHOL_MAP_CENTER,
   filterFarmMapFarms,
   getFarmMapMarkers,
 } from '../utils/farmMap';
 
-type MapNavigation = BottomTabNavigationProp<
-  MoreNavigatorParamList,
-  'FarmMap'
->;
+type MapNavigation = BottomTabNavigationProp<MoreNavigatorParamList, 'FarmMap'>;
 
 const BOHOL_MAP_REGION: Region = {
   ...BOHOL_MAP_CENTER,
@@ -72,12 +72,13 @@ function FarmMapScreen() {
     setLoadError(null);
     setSyncNotice(null);
 
-    const beforeNetwork = syncPendingOperations()
-      .catch(() => {
-        if (isCurrent()) {
-          setSyncNotice('Saved changes will sync when a connection is available.');
-        }
-      });
+    const beforeNetwork = syncPendingOperations().catch(() => {
+      if (isCurrent()) {
+        setSyncNotice(
+          'Saved changes will sync when a connection is available.',
+        );
+      }
+    });
 
     try {
       const result = await getFarms({
@@ -201,7 +202,8 @@ function FarmMapScreen() {
           showsBuildings={false}
           style={StyleSheet.absoluteFill}
           toolbarEnabled={false}
-          zoomEnabled>
+          zoomEnabled
+        >
           {markers.map(marker => {
             const selected = marker.farm.id === selectedFarmId;
             return (
@@ -209,20 +211,46 @@ function FarmMapScreen() {
                 key={marker.farm.id}
                 accessibilityLabel={`${marker.farm.farm_name}, ${marker.farm.municipality}`}
                 coordinate={marker.coordinate}
-                description={`${marker.municipalityCount > 1 ? `${marker.municipalityCount} farms near ` : ''}${marker.farm.municipality}, Bohol · Municipality reference point`}
+                anchor={{ x: 0.5, y: 0.5 }}
+                description={`${
+                  marker.municipalityCount > 1
+                    ? `${marker.municipalityCount} farms near `
+                    : ''
+                }${
+                  marker.farm.municipality
+                }, Bohol · Municipality reference point`}
                 identifier={marker.farm.id}
-                pinColor={selected ? colors.earth : colors.primary}
                 title={marker.farm.farm_name}
                 tracksViewChanges={false}
                 onPress={() => setSelectedFarmId(marker.farm.id)}
               >
+                <View
+                  style={[
+                    styles.markerHalo,
+                    selected && styles.markerHaloSelected,
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.markerCore,
+                      selected && styles.markerCoreSelected,
+                    ]}
+                  >
+                    <MapPin
+                      color={colors.surface}
+                      size={selected ? 19 : 16}
+                      strokeWidth={2.2}
+                    />
+                  </View>
+                </View>
                 <Callout tooltip>
                   <View style={styles.markerCallout}>
                     <Text style={styles.calloutTitle} numberOfLines={1}>
                       {marker.farm.farm_name}
                     </Text>
                     <Text style={styles.calloutSubtitle}>
-                      {marker.farm.municipality}, Bohol · Municipality reference point
+                      {marker.farm.municipality}, Bohol · Municipality reference
+                      point
                     </Text>
                     {marker.municipalityCount > 1 ? (
                       <Text style={styles.calloutCount}>
@@ -239,13 +267,13 @@ function FarmMapScreen() {
         <View pointerEvents="box-none" style={styles.topOverlay}>
           <View style={styles.searchBar}>
             <View style={styles.searchIcon}>
-              <Search color={colors.primary} size={17} />
+              <Search color={colors.sageBright} size={17} />
             </View>
             <TextInput
               accessibilityLabel="Search farms by name, municipality, or crop"
               onChangeText={setSearch}
               placeholder="Search farm, town, or crop"
-              placeholderTextColor={colors.textMuted}
+              placeholderTextColor="rgba(255,255,255,0.68)"
               returnKeyType="search"
               style={styles.searchInput}
               value={search}
@@ -255,22 +283,24 @@ function FarmMapScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Clear farm map search"
                 hitSlop={8}
-                onPress={() => setSearch('')}>
-                <X color={colors.textMuted} size={18} />
+                onPress={() => setSearch('')}
+              >
+                <X color="rgba(255,255,255,0.72)" size={18} />
               </Pressable>
             ) : null}
           </View>
           <View style={styles.mapMetaRow}>
             <View style={styles.approximateBadge}>
-              <MapPin color={colors.primary} size={13} />
+              <MapPin color={colors.sageBright} size={13} />
               <Text style={styles.approximateText}>
                 Municipality reference point
               </Text>
             </View>
             <View style={styles.farmCount}>
-              <Tractor color={colors.primary} size={14} />
+              <Tractor color={colors.sageBright} size={14} />
               <Text style={styles.farmCountText}>
-                {visibleFarms.length} {visibleFarms.length === 1 ? 'farm' : 'farms'}
+                {visibleFarms.length}{' '}
+                {visibleFarms.length === 1 ? 'farm' : 'farms'}
               </Text>
             </View>
           </View>
@@ -281,24 +311,31 @@ function FarmMapScreen() {
             accessibilityRole="button"
             accessibilityLabel="Fit all visible farms"
             onPress={handleFitAll}
-            style={styles.controlButton}>
-            <Maximize color={colors.primary} size={20} />
+            style={styles.controlButton}
+          >
+            <Maximize color={colors.sageBright} size={20} />
           </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Center map on Bohol"
             onPress={handleRecenter}
-            style={styles.controlButton}>
-            <Crosshair color={colors.primary} size={20} />
+            style={styles.controlButton}
+          >
+            <Crosshair color={colors.sageBright} size={20} />
           </Pressable>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Map type: ${mapType}. Tap to switch`}
             onPress={cycleMapType}
-            style={styles.mapTypeButton}>
-            <Layers color={colors.primary} size={18} />
+            style={styles.mapTypeButton}
+          >
+            <Layers color={colors.sageBright} size={18} />
             <Text style={styles.mapTypeText}>
-              {mapType === 'standard' ? 'Map' : mapType === 'satellite' ? 'Sat' : 'Hybrid'}
+              {mapType === 'standard'
+                ? 'Map'
+                : mapType === 'satellite'
+                ? 'Sat'
+                : 'Hybrid'}
             </Text>
           </Pressable>
         </View>
@@ -326,7 +363,8 @@ function FarmMapScreen() {
               <Pressable
                 accessibilityRole="button"
                 onPress={() => loadFarms(() => true)}
-                style={styles.retryButton}>
+                style={styles.retryButton}
+              >
                 <Text style={styles.retryText}>Try again</Text>
               </Pressable>
             </View>
@@ -352,7 +390,8 @@ function FarmMapScreen() {
                   accessibilityLabel="Close farm details"
                   hitSlop={8}
                   onPress={() => setSelectedFarmId(null)}
-                  style={styles.closeButton}>
+                  style={styles.closeButton}
+                >
                   <X color="rgba(255,255,255,0.78)" size={18} />
                 </Pressable>
               </View>
@@ -377,7 +416,8 @@ function FarmMapScreen() {
               <Pressable
                 accessibilityRole="button"
                 onPress={openFarmRecords}
-                style={styles.openRecordsButton}>
+                style={styles.openRecordsButton}
+              >
                 <Text style={styles.openRecordsText}>Open farm records</Text>
               </Pressable>
             </View>
@@ -401,7 +441,8 @@ function FarmMapScreen() {
                 <Pressable
                   accessibilityRole="button"
                   onPress={openFarmRecords}
-                  style={styles.openRecordsButton}>
+                  style={styles.openRecordsButton}
+                >
                   <Text style={styles.openRecordsText}>Open farm records</Text>
                 </Pressable>
               ) : null}
@@ -439,9 +480,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: 7,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.96)',
+    borderColor: 'rgba(255,255,255,0.18)',
     borderRadius: radii.pill,
-    backgroundColor: 'rgba(249,247,239,0.82)',
+    backgroundColor: 'rgba(16,41,31,0.94)',
     shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.09,
@@ -449,7 +490,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   farmCountText: {
-    color: colors.primary,
+    color: colors.surface,
     fontSize: 11,
     fontWeight: '700',
   },
@@ -466,9 +507,9 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingHorizontal: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.96)',
+    borderColor: 'rgba(255,255,255,0.18)',
     borderRadius: 22,
-    backgroundColor: 'rgba(249,247,239,0.84)',
+    backgroundColor: 'rgba(16,41,31,0.94)',
     shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.11,
@@ -482,13 +523,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: radii.pill,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.8)',
-    backgroundColor: 'rgba(229,238,228,0.64)',
+    borderColor: 'rgba(255,255,255,0.12)',
+    backgroundColor: 'rgba(255,255,255,0.08)',
   },
   searchInput: {
     flex: 1,
     minHeight: 44,
-    color: colors.text,
+    color: colors.surface,
     fontSize: typography.small,
   },
   approximateBadge: {
@@ -499,9 +540,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.92)',
+    borderColor: 'rgba(255,255,255,0.18)',
     borderRadius: radii.pill,
-    backgroundColor: 'rgba(249,247,239,0.78)',
+    backgroundColor: 'rgba(16,41,31,0.9)',
     shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.07,
@@ -509,7 +550,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   approximateText: {
-    color: colors.sageDark,
+    color: colors.sageBright,
     fontSize: 10,
     fontWeight: '600',
   },
@@ -527,9 +568,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.82)',
+    borderColor: 'rgba(255,255,255,0.18)',
     borderRadius: 16,
-    backgroundColor: 'rgba(249,247,239,0.82)',
+    backgroundColor: 'rgba(16,41,31,0.94)',
     shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
@@ -544,9 +585,9 @@ const styles = StyleSheet.create({
     gap: 2,
     paddingHorizontal: 5,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.82)',
+    borderColor: 'rgba(255,255,255,0.18)',
     borderRadius: radii.md,
-    backgroundColor: 'rgba(249,247,239,0.82)',
+    backgroundColor: 'rgba(16,41,31,0.94)',
     shadowColor: colors.forest,
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.12,
@@ -554,7 +595,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   mapTypeText: {
-    color: colors.primary,
+    color: colors.sageBright,
     fontSize: 9,
     fontWeight: '700',
   },
@@ -588,6 +629,42 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontSize: 10,
     fontWeight: '700',
+  },
+  markerHalo: {
+    width: 42,
+    height: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(40,84,60,0.12)',
+  },
+  markerHaloSelected: {
+    width: 52,
+    height: 52,
+    backgroundColor: 'rgba(40,84,60,0.22)',
+  },
+  markerCore: {
+    width: 29,
+    height: 29,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: colors.surface,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primary,
+    shadowColor: colors.forestDeep,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 4,
+  },
+  markerCoreSelected: {
+    width: 35,
+    height: 35,
+    backgroundColor: colors.leaf,
+    shadowOpacity: 0.42,
+    shadowRadius: 7,
+    elevation: 7,
   },
   bottomOverlay: {
     position: 'absolute',

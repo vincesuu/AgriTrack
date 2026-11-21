@@ -3,34 +3,38 @@ import { useFocusEffect } from '@react-navigation/native';
 import {
   ActivityIndicator,
   Alert,
+  ImageBackground,
+  Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import {
+  ArrowRight,
+  Ellipsis,
+  Leaf,
   LandPlot,
   MapPin,
   Plus,
   Sprout,
   Tractor,
   X,
+  Wheat,
+  type LucideIcon,
 } from 'lucide-react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import AgriculturalThumbnail from '../components/AgriculturalThumbnail';
 import BoholLocationPicker from '../components/BoholLocationPicker';
 import CachedDataNotice from '../components/CachedDataNotice';
 import EmptyState from '../components/EmptyState';
 import SyncNotice from '../components/SyncNotice';
-import IconActionButton from '../components/IconActionButton';
-import RecordList, { RecordListRow } from '../components/RecordList';
-import ScreenLayout from '../components/ScreenLayout';
-import SectionHeading from '../components/SectionHeading';
+import RecordList from '../components/RecordList';
 import StatusLabel from '../components/StatusLabel';
 import FeatureIcon from '../components/FeatureIcon';
-import {
-  BOHOL_PROVINCE,
-  COUNTRY_NAME,
-} from '../constants/boholLocations';
+import { getBoholFieldThumbnail } from '../constants/agriculturalImages';
 import { colors, radii, spacing, typography } from '../constants/theme';
 import type { BoholLocation } from '../types/bohol';
 import type { CreateFarmInput, FarmRecord } from '../types/farm';
@@ -55,6 +59,56 @@ const emptyForm: FarmFormValues = {
   areaHectares: '',
   primaryCrop: '',
 };
+
+type CropVisual = {
+  icon: LucideIcon;
+  backgroundColor: string;
+  iconColor: string;
+  labelColor: string;
+};
+
+function getCropVisual(crop: string): CropVisual {
+  const normalizedCrop = crop.trim().toLowerCase();
+  if (/rice|palay|corn|maize|wheat/.test(normalizedCrop)) {
+    return {
+      icon: Wheat,
+      backgroundColor: '#E8E9D7',
+      iconColor: '#59643A',
+      labelColor: '#53603A',
+    };
+  }
+  if (/banana|coconut|cacao|cocoa|coffee/.test(normalizedCrop)) {
+    return {
+      icon: Leaf,
+      backgroundColor: '#DDE9D9',
+      iconColor: colors.primary,
+      labelColor: colors.primary,
+    };
+  }
+  return {
+    icon: Sprout,
+    backgroundColor: '#E3EDE0',
+    iconColor: colors.primary,
+    labelColor: colors.primary,
+  };
+}
+
+function FarmCropVisual({ crop }: { crop: string }) {
+  const visual = getCropVisual(crop);
+  const CropIcon = visual.icon;
+
+  return (
+    <View style={[styles.cropVisual, { backgroundColor: visual.backgroundColor }]}>
+      <CropIcon color={visual.iconColor} size={30} strokeWidth={1.8} />
+      <Text
+        numberOfLines={1}
+        style={[styles.cropVisualLabel, { color: visual.labelColor }]}
+      >
+        {crop}
+      </Text>
+    </View>
+  );
+}
 
 function getValidatedInput(values: FarmFormValues): CreateFarmInput {
   const farmName = values.farmName.trim();
@@ -101,6 +155,7 @@ function FarmsScreen() {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [deletingFarmId, setDeletingFarmId] = useState<string | null>(null);
+  const [viewingFarm, setViewingFarm] = useState<FarmRecord | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [showingSavedData, setShowingSavedData] = useState(false);
@@ -248,7 +303,9 @@ function FarmsScreen() {
       if (editingFarmId) {
         const farmToUpdate = farms.find(farm => farm.id === editingFarmId);
         if (!farmToUpdate) {
-          throw new Error('This farm is no longer available. Refresh and try again.');
+          throw new Error(
+            'This farm is no longer available. Refresh and try again.',
+          );
         }
         const result = await updateFarm(
           editingFarmId,
@@ -338,85 +395,107 @@ function FarmsScreen() {
     );
   };
 
-  return (
-    <ScreenLayout
-      variant="farms"
-      title="Farms"
-      subtitle={`Keep your fields organized across ${BOHOL_PROVINCE}, ${COUNTRY_NAME}.`}
-    >
-      <CachedDataNotice visible={showingSavedData} variant="prominent" />
-      <SyncNotice
-        pendingCount={pendingOperations}
-        failedCount={failedOperations}
-        isSyncing={isSyncing}
-        onSync={() => loadFarms(true)}
-        variant="prominent"
-      />
-      {saveNotice ? (
-        <CachedDataNotice visible message={saveNotice} variant="prominent" />
-      ) : null}
-      {syncNotice ? (
-        <CachedDataNotice visible message={syncNotice} variant="prominent" />
-      ) : null}
-      <View style={styles.sectionHeading}>
-        <View style={styles.collectionHeading}>
-          <SectionHeading title="Your farms" />
-          <View style={styles.countSummary}>
-            {isLoading && farms.length === 0 ? (
-              <Text style={styles.countLabel}>Loading farm records</Text>
-            ) : (
-              <>
-                <Text style={styles.countValue}>{farms.length}</Text>
-                <Text style={styles.countLabel}>
-                  {farms.length === 1 ? 'farm on record' : 'farms on record'}
-                </Text>
-              </>
-            )}
-          </View>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={isFormOpen ? 'Cancel farm form' : 'Add farm'}
-          accessibilityState={{ disabled: isSaving }}
-          disabled={isSaving}
-          onPress={isFormOpen ? closeForm : openNewFarmForm}
-          style={({ pressed }) => [
-            styles.addButton,
-            isFormOpen && styles.cancelButton,
-            pressed && styles.addButtonPressed,
-            isSaving && styles.disabled,
-          ]}
-        >
-          {isFormOpen ? (
-            <X
-              color={colors.text}
-              size={17}
-              strokeWidth={2.2}
-              style={styles.buttonIcon}
-            />
-          ) : (
-            <Plus
-              color={colors.surface}
-              size={18}
-              strokeWidth={2.3}
-              style={styles.buttonIcon}
-            />
-          )}
-          <Text
-            style={[
-              styles.addButtonText,
-              isFormOpen && styles.cancelButtonText,
-            ]}>
-            {isFormOpen ? 'Cancel' : 'Add farm'}
-          </Text>
-        </Pressable>
-      </View>
+  const openFarmActions = (farm: FarmRecord) => {
+    Alert.alert('Farm actions', farm.farm_name, [
+      {
+        text: 'Edit farm',
+        onPress: () => openEditFarmForm(farm),
+      },
+      {
+        text: 'Delete farm',
+        style: 'destructive',
+        onPress: () => confirmDeleteFarm(farm),
+      },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  };
 
-      {actionError ? (
-        <Text accessibilityRole="alert" style={styles.error}>
-          {actionError}
-        </Text>
-      ) : null}
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
+      >
+        <ImageBackground
+          source={require('../assets/auth/auth-entry-bohol-rice-fields.jpg')}
+          resizeMode="cover"
+          style={styles.hero}
+          imageStyle={styles.heroImage}
+        >
+          <View pointerEvents="none" style={styles.heroScrim} />
+          <View style={styles.heroContent}>
+            <View style={styles.heroBrand}>
+              <View style={styles.heroMark}>
+                <Sprout color={colors.forestDeep} size={19} strokeWidth={2.2} />
+              </View>
+              <Text style={styles.heroEyebrow}>BOHOL FARM JOURNAL</Text>
+            </View>
+            <View style={styles.heroHeading}>
+              <View style={styles.heroCopy}>
+                <Text style={styles.heroTitle}>My Farms</Text>
+                <Text style={styles.heroCount}>
+                  {isLoading && !hasLoadedRef.current
+                    ? 'Loading your farms'
+                    : `${farms.length} ${
+                        farms.length === 1 ? 'farm' : 'farms'
+                      } on record`}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  isFormOpen ? 'Cancel farm form' : 'Add farm'
+                }
+                accessibilityState={{ disabled: isSaving }}
+                disabled={isSaving}
+                onPress={isFormOpen ? closeForm : openNewFarmForm}
+                style={({ pressed }) => [
+                  styles.addButton,
+                  isFormOpen && styles.cancelButton,
+                  pressed && styles.addButtonPressed,
+                  isSaving && styles.disabled,
+                ]}
+              >
+                {isFormOpen ? (
+                  <X color={colors.forest} size={17} strokeWidth={2.2} />
+                ) : (
+                  <Plus color={colors.forestDeep} size={18} strokeWidth={2.4} />
+                )}
+                <Text
+                  style={[
+                    styles.addButtonText,
+                    isFormOpen && styles.cancelButtonText,
+                  ]}
+                >
+                  {isFormOpen ? 'Cancel' : 'Add Farm'}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </ImageBackground>
+        <View style={styles.screenContent}>
+          <CachedDataNotice visible={showingSavedData} variant="prominent" />
+          <SyncNotice
+            pendingCount={pendingOperations}
+            failedCount={failedOperations}
+            isSyncing={isSyncing}
+            onSync={() => loadFarms(true)}
+            variant="prominent"
+          />
+          {saveNotice ? (
+            <CachedDataNotice visible message={saveNotice} variant="prominent" />
+          ) : null}
+          {syncNotice ? (
+            <CachedDataNotice visible message={syncNotice} variant="prominent" />
+          ) : null}
+          {actionError ? (
+            <Text accessibilityRole="alert" style={styles.error}>
+              {actionError}
+            </Text>
+          ) : null}
 
       {isFormOpen ? (
         <View className="mb-6 overflow-hidden rounded-[30px] border border-white/90 bg-white/85 p-5 shadow-md">
@@ -537,142 +616,295 @@ function FarmsScreen() {
       ) : farms.length === 0 ? (
         <View style={styles.emptyState}>
           <EmptyState
-            title="No farms added yet"
-            description="Add your first farm and choose its municipality or city in Bohol."
+            title="No farms yet"
+            description="Add your first farm and choose its municipality in Bohol."
+            actionLabel="Add a farm"
+            onAction={openNewFarmForm}
           />
         </View>
       ) : (
         <RecordList variant="cards">
-          {farms.map((farm, index) => (
-            <RecordListRow
-              key={farm.id}
-              isLast={index === farms.length - 1}
-              variant="card">
-              <View style={styles.farmHeading}>
-                <View style={styles.farmIdentity}>
-                  <FeatureIcon icon={Tractor} size={42} iconSize={22} />
-                  <View style={styles.farmTitleBlock}>
-                    <Text style={styles.farmName}>{farm.farm_name}</Text>
-                    <View style={styles.locationRow}>
+          {farms.map((farm, index) => {
+            const cropVisual = getCropVisual(farm.primary_crop);
+            const CropIcon = cropVisual.icon;
+
+            return (
+              <View key={farm.id} style={styles.farmCard}>
+                <View style={styles.farmCardTop}>
+                  <AgriculturalThumbnail
+                    source={getBoholFieldThumbnail(index)}
+                    icon={CropIcon}
+                    iconSize={20}
+                    style={styles.cropVisual}
+                  />
+                  <View style={styles.farmInfo}>
+                    <Text numberOfLines={2} style={styles.farmName}>
+                      {farm.farm_name}
+                    </Text>
+                    <View style={styles.farmMeta}>
                       <MapPin
                         color={colors.sageDark}
-                        size={14}
+                        size={13}
                         strokeWidth={2}
                       />
-                      <Text style={styles.location}>
-                        {farm.municipality}, Bohol
+                      <Text numberOfLines={1} style={styles.location}>
+                        {farm.municipality}, {farm.province}
+                      </Text>
+                      <View style={styles.metaDot} />
+                      <Text numberOfLines={1} style={styles.area}>
+                        {farm.area_hectares} ha
                       </Text>
                     </View>
+                    <View style={styles.cropChipRow}>
+                      <View style={styles.cropChip}>
+                        <CropIcon
+                          color={cropVisual.iconColor}
+                          size={14}
+                          strokeWidth={2}
+                        />
+                        <Text numberOfLines={1} style={styles.cropChipText}>
+                          {farm.primary_crop}
+                        </Text>
+                      </View>
+                      {farm.syncStatus ? (
+                        <StatusLabel
+                          label={
+                            farm.syncStatus === 'failed'
+                              ? 'Sync failed'
+                              : farm.syncStatus === 'syncing'
+                              ? 'Syncing'
+                              : 'Pending sync'
+                          }
+                          tone={farm.syncStatus === 'failed' ? 'amber' : 'green'}
+                        />
+                      ) : null}
+                    </View>
                   </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Actions for ${farm.farm_name}`}
+                    accessibilityHint="Edit or delete this farm"
+                    accessibilityState={{
+                      disabled: isSaving || deletingFarmId !== null,
+                    }}
+                    disabled={isSaving || deletingFarmId !== null}
+                    onPress={() => openFarmActions(farm)}
+                    style={({ pressed }) => [
+                      styles.overflowButton,
+                      pressed && styles.overflowButtonPressed,
+                      (isSaving || deletingFarmId !== null) && styles.disabled,
+                    ]}
+                  >
+                    {deletingFarmId === farm.id ? (
+                      <ActivityIndicator color={colors.primary} size="small" />
+                    ) : (
+                      <Ellipsis
+                        color={colors.forest}
+                        size={21}
+                        strokeWidth={2.2}
+                      />
+                    )}
+                  </Pressable>
                 </View>
-                <View style={styles.areaSummary}>
-                  <LandPlot color={colors.earth} size={15} strokeWidth={2} />
-                  <Text style={styles.area}>{farm.area_hectares}</Text>
-                  <Text style={styles.areaUnitCard}>ha</Text>
-                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open farm records for ${farm.farm_name}`}
+                  accessibilityHint="View this farm's details"
+                  onPress={() => setViewingFarm(farm)}
+                  style={({ pressed }) => [
+                    styles.openRecordsButton,
+                    pressed && styles.openRecordsPressed,
+                  ]}
+                >
+                  <Text style={styles.openRecordsText}>Open farm records</Text>
+                  <ArrowRight
+                    color={colors.surface}
+                    size={17}
+                    strokeWidth={2.2}
+                  />
+                </Pressable>
               </View>
-              {farm.syncStatus ? (
-                <StatusLabel
-                  label={
-                    farm.syncStatus === 'failed'
-                      ? 'Sync failed'
-                      : farm.syncStatus === 'syncing'
-                        ? 'Syncing'
-                        : 'Pending sync'
-                  }
-                  tone={farm.syncStatus === 'failed' ? 'amber' : 'green'}
-                />
-              ) : null}
-              <View style={styles.cropRow}>
-                <Sprout color={colors.earth} size={17} strokeWidth={2} />
-                <Text style={styles.cropLabel}>Primary crop</Text>
-                <Text style={styles.cropValue}>{farm.primary_crop}</Text>
-              </View>
-              <View style={styles.farmActions}>
-                <IconActionButton
-                  label={`Edit ${farm.farm_name}`}
-                  action="edit"
-                  variant="farm"
-                  disabled={isSaving || deletingFarmId !== null}
-                  onPress={() => openEditFarmForm(farm)}
-                />
-                <IconActionButton
-                  label={`Delete ${farm.farm_name}`}
-                  action="delete"
-                  variant="farm"
-                  disabled={isSaving || deletingFarmId !== null}
-                  loading={deletingFarmId === farm.id}
-                  onPress={() => confirmDeleteFarm(farm)}
-                />
-              </View>
-            </RecordListRow>
-          ))}
+            );
+          })}
         </RecordList>
       )}
-    </ScreenLayout>
+        </View>
+      </ScrollView>
+      <Modal
+        animationType="slide"
+        onRequestClose={() => setViewingFarm(null)}
+        transparent
+        visible={viewingFarm !== null}
+      >
+        <View style={styles.detailModal}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close farm details"
+            onPress={() => setViewingFarm(null)}
+            style={styles.detailBackdrop}
+          />
+          {viewingFarm ? (
+            <View style={styles.detailSheet}>
+              <View style={styles.sheetHandle} />
+              <View style={styles.sheetEyebrowRow}>
+                <Text style={styles.sheetEyebrow}>FARM RECORD DETAILS</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close farm details"
+                  onPress={() => setViewingFarm(null)}
+                  style={styles.detailCloseButton}
+                >
+                  <X color={colors.primary} size={18} />
+                </Pressable>
+              </View>
+              <Text style={styles.detailName}>{viewingFarm.farm_name}</Text>
+              <View style={styles.detailFact}>
+                <FeatureIcon icon={MapPin} size={42} iconSize={19} />
+                <View style={styles.detailFactCopy}>
+                  <Text style={styles.detailFactLabel}>Municipality</Text>
+                  <Text style={styles.detailFactValue}>
+                    {viewingFarm.municipality}, {viewingFarm.province}
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.detailFact}>
+                <FeatureIcon icon={LandPlot} tone="earth" size={42} iconSize={19} />
+                <View style={styles.detailFactCopy}>
+                  <Text style={styles.detailFactLabel}>Farm area</Text>
+                  <Text style={styles.detailFactValue}>
+                    {viewingFarm.area_hectares} ha
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.detailFact}>
+                <FarmCropVisual crop={viewingFarm.primary_crop} />
+                <View style={styles.detailFactCopy}>
+                  <Text style={styles.detailFactLabel}>Primary crop</Text>
+                  <Text style={styles.detailFactValue}>
+                    {viewingFarm.primary_crop}
+                  </Text>
+                </View>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Done viewing farm details"
+                onPress={() => setViewingFarm(null)}
+                style={styles.detailDoneButton}
+              >
+                <Text style={styles.detailDoneText}>Done</Text>
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
+      </Modal>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  sectionHeading: {
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.forestDeep,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingBottom: 100,
+    backgroundColor: colors.background,
+  },
+  hero: {
+    height: 204,
+    overflow: 'hidden',
+    backgroundColor: colors.forestDeep,
+  },
+  heroImage: {
+    opacity: 1,
+  },
+  heroScrim: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(8,31,21,0.64)',
+  },
+  heroContent: {
+    flex: 1,
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xl,
+  },
+  heroBrand: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  heroMark: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.md,
+    backgroundColor: colors.sageBright,
+  },
+  heroEyebrow: {
+    color: 'rgba(255,255,255,0.78)',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.4,
+  },
+  heroHeading: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
-    marginBottom: spacing.md,
   },
-  collectionHeading: {
+  heroCopy: {
     flex: 1,
+    minWidth: 0,
   },
-  countSummary: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: spacing.xs,
-    marginTop: -spacing.sm,
+  heroTitle: {
+    color: colors.surface,
+    fontSize: 32,
+    fontWeight: '800',
+    letterSpacing: -0.7,
+    lineHeight: 38,
   },
-  countValue: {
-    color: colors.primary,
-    fontSize: typography.subtitle,
-    fontWeight: '700',
+  heroCount: {
+    marginTop: 3,
+    color: 'rgba(255,255,255,0.78)',
+    fontSize: typography.small,
+    fontWeight: '600',
   },
-  countLabel: {
-    color: colors.textMuted,
-    fontSize: typography.caption,
+  screenContent: {
+    flex: 1,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
   },
   addButton: {
-    minHeight: 44,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: spacing.xs,
     paddingHorizontal: spacing.md,
-    borderRadius: radii.lg,
-    backgroundColor: colors.primary,
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 9,
-    elevation: 2,
-  },
-  buttonIcon: {
-    marginRight: spacing.xs,
+    borderRadius: radii.pill,
+    backgroundColor: colors.sageBright,
+    shadowColor: colors.forestDeep,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.22,
+    shadowRadius: 7,
+    elevation: 3,
   },
   cancelButton: {
-    borderWidth: 1,
-    borderColor: colors.border,
     backgroundColor: colors.surface,
-    shadowOpacity: 0,
-    elevation: 0,
   },
   addButtonPressed: {
-    backgroundColor: colors.primaryDark,
+    backgroundColor: colors.sage,
   },
   addButtonText: {
-    color: colors.surface,
+    color: colors.forestDeep,
     fontSize: typography.small,
     fontWeight: '700',
   },
   cancelButtonText: {
-    color: colors.text,
+    color: colors.forestDeep,
   },
   form: {
     marginBottom: spacing.xl,
@@ -818,90 +1050,219 @@ const styles = StyleSheet.create({
     fontSize: typography.small,
     fontWeight: '700',
   },
-  farmHeading: {
+  farmCard: {
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: 'rgba(40,84,60,0.12)',
+    borderRadius: radii.xl,
+    backgroundColor: 'rgba(255,254,250,0.94)',
+    shadowColor: colors.forestDeep,
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 2,
+  },
+  farmCardTop: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    justifyContent: 'space-between',
     gap: spacing.md,
   },
-  farmIdentity: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
+  cropVisual: {
+    width: 84,
+    height: 84,
+    flexShrink: 0,
     alignItems: 'center',
-    gap: spacing.md,
+    justifyContent: 'center',
+    gap: 5,
+    paddingHorizontal: spacing.sm,
+    borderRadius: 18,
   },
-  farmTitleBlock: {
+  cropVisualLabel: {
+    maxWidth: 68,
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+    textAlign: 'center',
+    textTransform: 'uppercase',
+  },
+  farmInfo: {
     flex: 1,
     minWidth: 0,
+    paddingTop: 1,
   },
   farmName: {
-    color: colors.text,
-    fontSize: typography.body,
-    fontWeight: '700',
-    lineHeight: 22,
+    color: colors.forestDeep,
+    fontSize: 17,
+    fontWeight: '800',
+    lineHeight: 21,
   },
-  areaSummary: {
+  farmMeta: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
-    flexShrink: 0,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    borderRadius: radii.md,
-    backgroundColor: colors.earthLight,
+    gap: 5,
+    marginTop: 5,
   },
-  area: {
-    color: colors.earth,
-    fontSize: typography.body,
-    fontWeight: '700',
-  },
-  areaUnitCard: {
-    color: colors.textMuted,
-    fontSize: typography.caption,
-    fontWeight: '600',
-  },
-  locationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginTop: spacing.xs,
+  metaDot: {
+    width: 3,
+    height: 3,
+    borderRadius: radii.pill,
+    backgroundColor: colors.sageDark,
   },
   location: {
     flex: 1,
+    minWidth: 0,
     color: colors.textMuted,
-    fontSize: typography.small,
-    lineHeight: 20,
-  },
-  cropRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginTop: spacing.md,
-    paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-  },
-  cropLabel: {
-    color: colors.textMuted,
-    fontSize: typography.caption,
+    fontSize: 11,
     fontWeight: '600',
   },
-  cropValue: {
+  area: {
+    flexShrink: 0,
+    color: colors.earth,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  cropChipRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    marginTop: spacing.sm,
+  },
+  cropChip: {
+    minHeight: 28,
+    maxWidth: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(40,84,60,0.1)',
+    borderRadius: radii.pill,
+    backgroundColor: colors.primarySoft,
+  },
+  cropChipText: {
     flex: 1,
+    flexShrink: 1,
+    color: colors.primary,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  overflowButton: {
+    width: 40,
+    height: 40,
+    flexShrink: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.md,
+    backgroundColor: colors.surfaceMuted,
+  },
+  overflowButtonPressed: {
+    backgroundColor: colors.sage,
+  },
+  openRecordsButton: {
+    minHeight: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.lg,
+    backgroundColor: colors.primary,
+  },
+  openRecordsPressed: {
+    backgroundColor: colors.primaryDark,
+  },
+  openRecordsText: {
+    color: colors.surface,
+    fontSize: typography.small,
+    fontWeight: '700',
+  },
+  detailModal: {
+    flex: 1,
+    justifyContent: 'flex-end',
+  },
+  detailBackdrop: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(8,27,19,0.62)',
+  },
+  detailSheet: {
+    maxHeight: '85%',
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xl,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    backgroundColor: colors.surface,
+  },
+  sheetHandle: {
+    width: 38,
+    height: 4,
+    alignSelf: 'center',
+    marginBottom: spacing.sm,
+    borderRadius: radii.pill,
+    backgroundColor: colors.border,
+  },
+  sheetEyebrowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  sheetEyebrow: {
+    color: colors.sageDark,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.2,
+  },
+  detailCloseButton: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceMuted,
+  },
+  detailName: {
+    marginTop: spacing.xs,
+    marginBottom: spacing.sm,
+    color: colors.forestDeep,
+    fontSize: 24,
+    fontWeight: '800',
+    lineHeight: 30,
+  },
+  detailFact: {
+    minHeight: 58,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  detailFactCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  detailFactLabel: {
+    color: colors.textMuted,
+    fontSize: typography.caption,
+  },
+  detailFactValue: {
+    marginTop: 2,
     color: colors.text,
     fontSize: typography.small,
     fontWeight: '700',
-    textAlign: 'right',
   },
-  farmActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: spacing.sm,
+  detailDoneButton: {
+    minHeight: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginTop: spacing.md,
-    paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
+    borderRadius: radii.lg,
+    backgroundColor: colors.forestDeep,
+  },
+  detailDoneText: {
+    color: colors.surface,
+    fontSize: typography.small,
+    fontWeight: '700',
   },
   emptyState: {
     paddingTop: spacing.xs,

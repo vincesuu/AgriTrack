@@ -8,6 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { Sprout } from 'lucide-react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { colors, spacing, typography } from './src/constants/theme';
 import {
@@ -37,9 +38,7 @@ function App() {
       setSessionError(null);
     } catch (error) {
       setSessionError(
-        error instanceof Error
-          ? error.message
-          : 'Unable to open your account.',
+        error instanceof Error ? error.message : 'Unable to open your account.',
       );
     }
   };
@@ -109,11 +108,28 @@ function App() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar barStyle={session ? 'light-content' : 'dark-content'} />
+      <StatusBar
+        barStyle={
+          session ||
+          isLoading ||
+          authScreen === 'login' ||
+          authScreen === 'register'
+            ? 'light-content'
+            : 'dark-content'
+        }
+      />
       {isLoading ? (
         <View style={styles.loading}>
-          <ActivityIndicator color={colors.primary} />
-          <Text style={styles.loadingText}>Restoring your session…</Text>
+          <View style={styles.loadingMark}>
+            <Sprout color={colors.sageBright} size={34} strokeWidth={2} />
+          </View>
+          <Text style={styles.loadingBrand}>AgriTrack</Text>
+          <Text style={styles.loadingTagline}>BOHOL FARM MANAGEMENT</Text>
+          <ActivityIndicator
+            color={colors.sageBright}
+            style={styles.loadingIndicator}
+          />
+          <Text style={styles.loadingText}>Preparing your farm records…</Text>
         </View>
       ) : session ? (
         <MainTabNavigator />
@@ -147,11 +163,38 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.background,
+    backgroundColor: colors.forestDeep,
+  },
+  loadingMark: {
+    width: 68,
+    height: 68,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+    borderRadius: 24,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+  },
+  loadingBrand: {
+    marginTop: spacing.md,
+    color: colors.surface,
+    fontSize: typography.title,
+    fontWeight: '800',
+    letterSpacing: -0.5,
+  },
+  loadingTagline: {
+    marginTop: spacing.xs,
+    color: colors.sageBright,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.5,
+  },
+  loadingIndicator: {
+    marginTop: spacing.xl,
   },
   loadingText: {
-    marginTop: spacing.md,
-    color: colors.textMuted,
+    marginTop: spacing.sm,
+    color: 'rgba(255,255,255,0.7)',
     fontSize: typography.small,
   },
 });

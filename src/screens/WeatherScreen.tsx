@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import {
   ActivityIndicator,
   Pressable,
@@ -37,7 +38,16 @@ import {
   type FarmWeather,
 } from '../services/weatherService';
 import type { FarmRecord } from '../types/farm';
+import type {
+  MoreNavigatorParamList,
+  RootTabParamList,
+} from '../navigation/types';
 import { getWeatherConditionLabel } from '../utils/weather';
+
+type WeatherNavigation = BottomTabNavigationProp<
+  MoreNavigatorParamList,
+  'Weather'
+>;
 
 type WeatherLocation = {
   coordinates: Coordinates;
@@ -116,13 +126,16 @@ function getWeatherIcon(condition: string): LucideIcon {
 }
 
 function WeatherScreen() {
+  const navigation = useNavigation<WeatherNavigation>();
   const [farms, setFarms] = useState<FarmRecord[]>([]);
   const [selectedFarmId, setSelectedFarmId] = useState<string | null>(null);
   const [isFocused, setIsFocused] = useState(false);
   const [focusEpoch, setFocusEpoch] = useState(0);
   const [isLoadingFarms, setIsLoadingFarms] = useState(true);
   const [farmLoadError, setFarmLoadError] = useState<string | null>(null);
-  const [storedWeather, setStoredWeather] = useState<StoredWeather | null>(null);
+  const [storedWeather, setStoredWeather] = useState<StoredWeather | null>(
+    null,
+  );
   const [isLoadingWeather, setIsLoadingWeather] = useState(false);
   const [weatherError, setWeatherError] = useState<string | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -157,7 +170,7 @@ function WeatherScreen() {
             setSelectedFarmId(current =>
               cached.data.some(farm => farm.id === current)
                 ? current
-                : (cached.data[0]?.id ?? null),
+                : cached.data[0]?.id ?? null,
             );
             setIsLoadingFarms(false);
           }
@@ -171,7 +184,7 @@ function WeatherScreen() {
         setSelectedFarmId(current =>
           loadedFarms.some(farm => farm.id === current)
             ? current
-            : (loadedFarms[0]?.id ?? null),
+            : loadedFarms[0]?.id ?? null,
         );
       }
     } catch {
@@ -214,7 +227,9 @@ function WeatherScreen() {
   );
   const weatherRequestKey =
     selectedFarm && weatherLocation
-      ? `${selectedFarm.municipality.trim().toLowerCase()}|${weatherLocation.coordinates.latitude}|${weatherLocation.coordinates.longitude}`
+      ? `${selectedFarm.municipality.trim().toLowerCase()}|${
+          weatherLocation.coordinates.latitude
+        }|${weatherLocation.coordinates.longitude}`
       : null;
   const weather =
     storedWeather?.key === weatherRequestKey ? storedWeather.data : null;
@@ -223,18 +238,15 @@ function WeatherScreen() {
     refreshVersion,
   };
 
-  const abortWeatherRequest = useCallback(
-    (request: ActiveWeatherRequest) => {
-      if (request.controller.signal.aborted) {
-        return;
-      }
-      request.controller.abort();
-      if (weatherRequestRef.current?.id === request.id) {
-        weatherRequestRef.current = null;
-      }
-    },
-    [],
-  );
+  const abortWeatherRequest = useCallback((request: ActiveWeatherRequest) => {
+    if (request.controller.signal.aborted) {
+      return;
+    }
+    request.controller.abort();
+    if (weatherRequestRef.current?.id === request.id) {
+      weatherRequestRef.current = null;
+    }
+  }, []);
 
   const cancelObsoleteWeatherRequest = useCallback(() => {
     const request = weatherRequestRef.current;
@@ -392,9 +404,6 @@ function WeatherScreen() {
         <Text accessibilityRole="alert" style={styles.errorText}>
           Check your connection, then try again.
         </Text>
-        {__DEV__ ? (
-          <Text style={styles.technicalError}>{weatherError}</Text>
-        ) : null}
       </View>
       {weatherLocation ? (
         <Pressable
@@ -404,7 +413,8 @@ function WeatherScreen() {
           style={({ pressed }) => [
             styles.retryIconButton,
             pressed && styles.actionPressed,
-          ]}>
+          ]}
+        >
           <RefreshCw color={colors.primary} size={17} strokeWidth={2} />
         </Pressable>
       ) : null}
@@ -421,7 +431,8 @@ function WeatherScreen() {
     <ScreenLayout
       variant="weather"
       title="Weather"
-      subtitle="Live conditions and a five-day outlook for your farm.">
+      subtitle="Live conditions and a five-day outlook for your farm."
+    >
       {isLoadingFarms ? (
         <>
           <View style={styles.loadingCard}>
@@ -439,7 +450,8 @@ function WeatherScreen() {
             <Pressable
               accessibilityRole="button"
               onPress={retryFarms}
-              style={styles.actionButton}>
+              style={styles.actionButton}
+            >
               <Text style={styles.actionText}>Try again</Text>
             </Pressable>
           </View>
@@ -451,6 +463,12 @@ function WeatherScreen() {
             <EmptyState
               title="No farms added yet"
               description="Create a farm first to see its current weather and forecast."
+              actionLabel="Go to Farms"
+              onAction={() =>
+                navigation
+                  .getParent<BottomTabNavigationProp<RootTabParamList>>()
+                  ?.navigate('Farms')
+              }
             />
           </View>
           {farmOfflineNotice}
@@ -500,7 +518,9 @@ function WeatherScreen() {
                       <View style={styles.locationBlock}>
                         <View style={styles.liveLabel}>
                           <View style={styles.liveDot} />
-                          <Text style={styles.heroEyebrow}>FIELD CONDITIONS</Text>
+                          <Text style={styles.heroEyebrow}>
+                            FIELD CONDITIONS
+                          </Text>
                         </View>
                         <Text style={styles.farmName} numberOfLines={1}>
                           {selectedFarm.farm_name}
@@ -522,10 +542,11 @@ function WeatherScreen() {
                           styles.refreshButton,
                           pressed && styles.refreshPressed,
                           isLoadingWeather && styles.disabled,
-                        ]}>
+                        ]}
+                      >
                         <RefreshCw
                           color={colors.primary}
-                          size={16}
+                          size={18}
                           strokeWidth={2}
                         />
                       </Pressable>
@@ -537,21 +558,28 @@ function WeatherScreen() {
                           adjustsFontSizeToFit
                           minimumFontScale={0.75}
                           numberOfLines={1}
-                          style={styles.currentTemperature}>
+                          style={styles.currentTemperature}
+                        >
                           {formatTemperature(weather.current.temperature)}
                         </Text>
                         <Text style={styles.heroCondition}>
-                          {getWeatherConditionLabel(weather.current.weatherCode)}
+                          {getWeatherConditionLabel(
+                            weather.current.weatherCode,
+                          )}
                         </Text>
                         <Text style={styles.heroFeelsLike}>
                           Feels like{' '}
-                          {formatTemperature(weather.current.apparentTemperature)}
+                          {formatTemperature(
+                            weather.current.apparentTemperature,
+                          )}
                         </Text>
                       </View>
                       <View style={styles.heroWeatherIcon}>
                         {(() => {
                           const ConditionIcon = getWeatherIcon(
-                            getWeatherConditionLabel(weather.current.weatherCode),
+                            getWeatherConditionLabel(
+                              weather.current.weatherCode,
+                            ),
                           );
                           return (
                             <ConditionIcon
@@ -567,9 +595,16 @@ function WeatherScreen() {
                       <View>
                         <Text style={styles.heroRangeLabel}>TODAY’S RANGE</Text>
                         <Text style={styles.heroRangeValue}>
-                          H {formatTemperature(weather.daily[0]?.maximumTemperature ?? weather.current.temperature)}
-                          {'   '}
-                          L {formatTemperature(weather.daily[0]?.minimumTemperature ?? weather.current.temperature)}
+                          H{' '}
+                          {formatTemperature(
+                            weather.daily[0]?.maximumTemperature ??
+                              weather.current.temperature,
+                          )}
+                          {'   '}L{' '}
+                          {formatTemperature(
+                            weather.daily[0]?.minimumTemperature ??
+                              weather.current.temperature,
+                          )}
                         </Text>
                       </View>
                       <Text style={styles.updatedAt}>
@@ -604,7 +639,10 @@ function WeatherScreen() {
                         weather.daily[0]?.precipitationProbabilityMaximum ===
                         null
                           ? '—'
-                          : `${weather.daily[0]?.precipitationProbabilityMaximum ?? '—'}%`
+                          : `${
+                              weather.daily[0]
+                                ?.precipitationProbabilityMaximum ?? '—'
+                            }%`
                       }
                       detail="Today"
                     />
@@ -613,7 +651,9 @@ function WeatherScreen() {
                   <View style={styles.forecastSection}>
                     <View style={styles.forecastHeading}>
                       <View>
-                        <Text style={styles.forecastTitle}>Five-day outlook</Text>
+                        <Text style={styles.forecastTitle}>
+                          Five-day outlook
+                        </Text>
                         <Text style={styles.forecastSubtitle}>
                           Daily forecast · {selectedFarm.municipality}
                         </Text>
@@ -624,14 +664,17 @@ function WeatherScreen() {
                         <View
                           key={day.date}
                           accessible
-                          accessibilityLabel={`Forecast day: ${formatDate(day.date)}`}
+                          accessibilityLabel={`Forecast day: ${formatDate(
+                            day.date,
+                          )}`}
                           testID={`weather-forecast-row-${index + 1}`}
                           className="min-h-[62px] flex-row items-center gap-2 px-3 py-2"
                           style={[
                             index === 0 && styles.todayForecastRow,
                             index < Math.min(weather.daily.length, 5) - 1 &&
                               styles.forecastRowDivider,
-                          ]}>
+                          ]}
+                        >
                           <View style={styles.forecastIcon}>
                             {(() => {
                               const ForecastIcon = getWeatherIcon(
@@ -652,7 +695,8 @@ function WeatherScreen() {
                               style={[
                                 styles.forecastDate,
                                 index === 0 && styles.todayForecastText,
-                              ]}>
+                              ]}
+                            >
                               {formatDate(day.date)}
                             </Text>
                             <Text
@@ -660,7 +704,8 @@ function WeatherScreen() {
                               style={[
                                 styles.forecastCondition,
                                 index === 0 && styles.todayForecastCondition,
-                              ]}>
+                              ]}
+                            >
                               {getWeatherConditionLabel(day.weatherCode)}
                             </Text>
                           </View>
@@ -669,13 +714,14 @@ function WeatherScreen() {
                               style={[
                                 styles.temperatureRange,
                                 index === 0 && styles.todayForecastText,
-                              ]}>
+                              ]}
+                            >
                               <Text style={styles.highTemperature}>
                                 {formatTemperature(day.maximumTemperature)}
                               </Text>
-                              <Text
-                                style={styles.lowTemperature}>
-                                {' / '}{formatTemperature(day.minimumTemperature)}
+                              <Text style={styles.lowTemperature}>
+                                {' / '}
+                                {formatTemperature(day.minimumTemperature)}
                               </Text>
                             </Text>
                             <View style={styles.forecastRain}>
@@ -762,12 +808,6 @@ const styles = StyleSheet.create({
   errorCopy: {
     flex: 1,
     gap: 3,
-  },
-  technicalError: {
-    marginTop: 2,
-    color: colors.textMuted,
-    fontSize: 10,
-    lineHeight: 14,
   },
   retryIconButton: {
     width: 40,
@@ -1013,13 +1053,13 @@ const styles = StyleSheet.create({
     position: 'relative',
     zIndex: 4,
     elevation: 4,
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.7)',
-    borderRadius: 22,
+    borderRadius: 24,
     backgroundColor: 'rgba(249,247,239,0.96)',
   },
   refreshPressed: {

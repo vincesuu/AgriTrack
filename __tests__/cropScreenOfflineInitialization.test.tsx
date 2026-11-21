@@ -11,6 +11,7 @@ jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
   useFocusEffect: (effect: () => void | (() => void)) =>
     require('react').useEffect(effect, [effect]),
+  useNavigation: () => ({ navigate: jest.fn() }),
 }));
 
 jest.mock('../src/services/offlineSyncService', () => ({
@@ -99,10 +100,11 @@ it('loads cached farms and crops without a false sign-in error during simultaneo
 
   const farmQuery = createOfflineQuery();
   const cropQuery = createOfflineQuery();
-  jest.mocked(supabase.from).mockImplementation(
-    (table: string) =>
-      (table === 'farms' ? farmQuery : cropQuery) as never,
-  );
+  jest
+    .mocked(supabase.from)
+    .mockImplementation(
+      (table: string) => (table === 'farms' ? farmQuery : cropQuery) as never,
+    );
 
   let renderer: ReactTestRenderer.ReactTestRenderer;
   await act(async () => {
@@ -119,13 +121,17 @@ it('loads cached farms and crops without a false sign-in error during simultaneo
   expect(renderer!.root.findByProps({ children: 'Rice' })).toBeTruthy();
 
   await act(async () => {
-    renderer!.root.findByProps({ accessibilityLabel: 'Add crop' }).props.onPress();
+    renderer!.root
+      .findByProps({ accessibilityLabel: 'Add crop' })
+      .props.onPress();
   });
   expect(
     renderer!.root.findByProps({ accessibilityLabel: 'Choose a farm' }),
   ).toBeTruthy();
   await act(async () => {
-    renderer!.root.findByProps({ accessibilityLabel: 'Choose a farm' }).props.onPress();
+    renderer!.root
+      .findByProps({ accessibilityLabel: 'Choose a farm' })
+      .props.onPress();
   });
   expect(
     renderer!.root.findByProps({
@@ -153,9 +159,9 @@ it('shows cached crops while focus sync and the remote refresh are still pending
     'agritrack:user-a:crops',
     JSON.stringify({ data: [crop], cachedAt: '2026-10-01T00:00:00.000Z' }),
   );
-  jest.mocked(syncPendingOperations).mockReturnValue(
-    new Promise(() => undefined),
-  );
+  jest
+    .mocked(syncPendingOperations)
+    .mockReturnValue(new Promise(() => undefined));
   jest.mocked(supabase.auth.getSession).mockResolvedValue({
     data: {
       session: {

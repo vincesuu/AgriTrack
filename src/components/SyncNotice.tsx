@@ -1,4 +1,10 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { CloudOff, CloudUpload } from 'lucide-react-native';
 import { colors, radii, spacing, typography } from '../constants/theme';
 
@@ -30,13 +36,15 @@ function SyncNotice({
         styles.container,
         variant === 'prominent' && styles.prominentContainer,
         hasFailure && styles.failed,
-      ]}>
+      ]}
+    >
       {variant === 'prominent' ? (
         <View
           style={[
             styles.iconContainer,
             hasFailure && styles.failedIconContainer,
-          ]}>
+          ]}
+        >
           {hasFailure ? (
             <CloudOff color={colors.warning} size={19} strokeWidth={2} />
           ) : (
@@ -47,13 +55,15 @@ function SyncNotice({
       <View style={styles.message}>
         <Text style={[styles.title, hasFailure && styles.failedText]}>
           {isSyncing
-            ? `Syncing ${itemLabel} changes…`
+            ? 'Updating your records…'
             : hasFailure
-              ? `${failedCount} ${itemLabel} change${failedCount === 1 ? '' : 's'} need attention`
-              : `${pendingCount} ${itemLabel} change${pendingCount === 1 ? '' : 's'} pending sync`}
+            ? 'Some updates need another try'
+            : 'Waiting to sync'}
         </Text>
-        {!isSyncing && pendingCount > 0 ? (
-          <Text style={styles.detail}>Saved on this device</Text>
+        {pendingCount > 0 || hasFailure ? (
+          <Text style={styles.detail}>
+            Saved on this device. Updates sync when you’re back online.
+          </Text>
         ) : null}
       </View>
       <Pressable
@@ -67,11 +77,14 @@ function SyncNotice({
           variant === 'prominent' && styles.prominentButton,
           pressed && !isSyncing && styles.pressed,
           isSyncing && styles.disabled,
-        ]}>
+        ]}
+      >
         {isSyncing ? (
           <ActivityIndicator color={colors.primary} size="small" />
         ) : (
-          <Text style={styles.buttonText}>{hasFailure ? 'Retry' : 'Sync now'}</Text>
+          <Text style={styles.buttonText}>
+            {hasFailure ? 'Try again' : 'Sync now'}
+          </Text>
         )}
       </Pressable>
     </View>
@@ -93,17 +106,12 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(229,238,228,0.76)',
   },
   prominentContainer: {
-    minHeight: 70,
+    minHeight: 56,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.xs,
     borderColor: 'rgba(255,255,255,0.9)',
-    borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.72)',
-    shadowColor: colors.forest,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.035,
-    shadowRadius: 9,
-    elevation: 1,
+    borderRadius: radii.lg,
+    backgroundColor: 'rgba(229,238,228,0.64)',
   },
   failed: {
     borderColor: colors.warningSoft,
@@ -137,8 +145,8 @@ const styles = StyleSheet.create({
     fontSize: typography.caption,
   },
   button: {
-    minHeight: 36,
-    minWidth: 68,
+    minHeight: 44,
+    minWidth: 82,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.sm,

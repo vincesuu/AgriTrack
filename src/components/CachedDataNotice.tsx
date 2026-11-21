@@ -4,7 +4,7 @@ import { colors, radii, spacing, typography } from '../constants/theme';
 
 function CachedDataNotice({
   visible,
-  message = "Couldn't refresh — showing saved data",
+  message = "Showing saved data; updates will retry when you're back online.",
   variant = 'default',
 }: {
   visible: boolean;
@@ -21,7 +21,8 @@ function CachedDataNotice({
       style={[
         styles.container,
         variant === 'prominent' && styles.prominentContainer,
-      ]}>
+      ]}
+    >
       {variant === 'prominent' ? (
         <View style={styles.iconContainer}>
           <Cloud color={colors.primary} size={18} strokeWidth={2} />
@@ -44,17 +45,18 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.62)',
   },
   prominentContainer: {
-    width: '100%',
-    minHeight: 54,
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
+    gap: spacing.sm,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.xs,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.9)',
-    borderRadius: radii.lg,
-    backgroundColor: 'rgba(229,238,228,0.78)',
+    borderColor: 'rgba(255,255,255,0.76)',
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(229,238,228,0.6)',
   },
   iconContainer: {
     width: 34,
@@ -65,6 +67,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   text: {
+    flexShrink: 1,
     color: colors.primary,
     fontSize: typography.caption,
     fontWeight: '600',

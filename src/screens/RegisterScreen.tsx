@@ -7,10 +7,16 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import {
+  LockKeyhole,
+  Mail,
+  MapPin,
+  Phone,
+  UserRound,
+} from 'lucide-react-native';
 import AuthScreenLayout, { authStyles } from '../components/AuthScreenLayout';
 import BoholLocationPicker from '../components/BoholLocationPicker';
-import { MapPin, ShieldCheck, Sprout } from 'lucide-react-native';
-import { colors, spacing, typography } from '../constants/theme';
+import { colors, spacing } from '../constants/theme';
 import type { BoholLocation } from '../types/bohol';
 import { register } from '../services/authService';
 
@@ -89,70 +95,69 @@ function RegisterScreen({
   return (
     <AuthScreenLayout
       title="Create your account"
-      subtitle="Set up your AgriTrack account for your farm in Bohol."
+      subtitle="Let’s set up your AgriTrack account so you can manage your farm in Bohol."
       prompt="Already have an account?"
-      actionLabel="Log In"
+      actionLabel="Log in to AgriTrack"
       onAction={onOpenLogin}
       onBackToEntry={onBackToEntry}
+      backgroundSource={require('../assets/auth/auth-register-bohol-rice-fields.jpg')}
     >
-      <View style={authStyles.form}>
-        <View style={authStyles.fieldGroup}>
-          <View style={styles.sectionHeading}>
-            <Sprout color={colors.sageDark} size={17} strokeWidth={2} />
-            <Text style={authStyles.groupTitle}>Farmer details</Text>
-          </View>
-          <Text style={authStyles.label}>Full name *</Text>
+      <View style={styles.form}>
+        <Text className="mb-2 text-[10px] font-extrabold tracking-[1.3px] text-sage">
+          FARMER DETAILS
+        </Text>
+        <View className="flex-row items-center rounded-2xl border border-white/80 bg-white/75 px-3">
+          <UserRound color={colors.forest} size={19} strokeWidth={2} />
           <TextInput
             accessibilityLabel="Full name, required"
             autoCapitalize="words"
             autoComplete="name"
             editable={!isSubmitting}
             onChangeText={setFullName}
-            placeholder="Your name"
+            placeholder="Your full name"
             placeholderTextColor={colors.textMuted}
-            className="min-h-14 rounded-2xl border border-line bg-surface-muted px-4 text-text"
-            style={authStyles.input}
+            className="min-h-[54px] flex-1 pl-2 text-sm text-text"
+            style={authStyles.inlineInput}
             textContentType="name"
             value={fullName}
           />
-
-          <Text style={authStyles.label}>Phone number</Text>
+        </View>
+        <View className="mt-2 flex-row items-center rounded-2xl border border-white/80 bg-white/75 px-3">
+          <Phone color={colors.forest} size={19} strokeWidth={2} />
           <TextInput
             accessibilityLabel="Phone number"
             autoComplete="tel"
             editable={!isSubmitting}
             keyboardType="phone-pad"
             onChangeText={setPhone}
-            placeholder="Optional"
+            placeholder="Your phone number (optional)"
             placeholderTextColor={colors.textMuted}
-            className="min-h-14 rounded-2xl border border-line bg-surface-muted px-4 text-text"
-            style={authStyles.input}
+            className="min-h-[54px] flex-1 pl-2 text-sm text-text"
+            style={authStyles.inlineInput}
             textContentType="telephoneNumber"
             value={phone}
           />
         </View>
 
-        <View style={authStyles.fieldGroup}>
-          <View style={styles.sectionHeading}>
-            <MapPin color={colors.sageDark} size={17} strokeWidth={2} />
-            <Text style={authStyles.groupTitle}>Bohol location</Text>
+        <View style={styles.locationBlock}>
+          <View className="mb-1 flex-row items-center gap-2">
+            <MapPin color={colors.forest} size={16} strokeWidth={2.2} />
+            <Text className="text-[10px] font-extrabold tracking-[1.3px] text-sage">
+              BOHOL MUNICIPALITY
+            </Text>
           </View>
           <BoholLocationPicker
             variant="auth"
             selectedLocation={municipality}
             onSelect={setMunicipality}
           />
-          <Text style={styles.locationHint}>
-            Choose your municipality or city in Bohol.
-          </Text>
         </View>
 
-        <View style={authStyles.fieldGroup}>
-          <View style={styles.sectionHeading}>
-            <ShieldCheck color={colors.sageDark} size={17} strokeWidth={2} />
-            <Text style={authStyles.groupTitle}>Account security</Text>
-          </View>
-          <Text style={authStyles.label}>Email address *</Text>
+        <Text className="mb-2 mt-1 text-[10px] font-extrabold tracking-[1.3px] text-sage">
+          ACCOUNT SECURITY
+        </Text>
+        <View className="flex-row items-center rounded-2xl border border-white/80 bg-white/75 px-3">
+          <Mail color={colors.forest} size={19} strokeWidth={2} />
           <TextInput
             accessibilityLabel="Email address, required"
             autoCapitalize="none"
@@ -161,31 +166,33 @@ function RegisterScreen({
             editable={!isSubmitting}
             keyboardType="email-address"
             onChangeText={setEmail}
-            placeholder="name@example.com"
+            placeholder="Your email address"
             placeholderTextColor={colors.textMuted}
-            className="min-h-14 rounded-2xl border border-line bg-surface-muted px-4 text-text"
-            style={authStyles.input}
+            className="min-h-[54px] flex-1 pl-2 text-sm text-text"
+            style={authStyles.inlineInput}
             textContentType="emailAddress"
             value={email}
           />
-
-          <Text style={authStyles.label}>Password *</Text>
+        </View>
+        <View className="mt-2 flex-row items-center rounded-2xl border border-white/80 bg-white/75 px-3">
+          <LockKeyhole color={colors.forest} size={19} strokeWidth={2} />
           <TextInput
             accessibilityLabel="Password, required"
             autoCapitalize="none"
             autoComplete="new-password"
             editable={!isSubmitting}
             onChangeText={setPassword}
-            placeholder="At least 6 characters"
+            placeholder="Create a password"
             placeholderTextColor={colors.textMuted}
             secureTextEntry
-            className="min-h-14 rounded-2xl border border-line bg-surface-muted px-4 text-text"
-            style={authStyles.input}
+            className="min-h-[54px] flex-1 pl-2 text-sm text-text"
+            style={authStyles.inlineInput}
             textContentType="newPassword"
             value={password}
           />
-
-          <Text style={authStyles.label}>Confirm password *</Text>
+        </View>
+        <View className="mt-2 flex-row items-center rounded-2xl border border-white/80 bg-white/75 px-3">
+          <LockKeyhole color={colors.forest} size={19} strokeWidth={2} />
           <TextInput
             accessibilityLabel="Confirm password, required"
             autoCapitalize="none"
@@ -193,64 +200,57 @@ function RegisterScreen({
             editable={!isSubmitting}
             onChangeText={setConfirmPassword}
             onSubmitEditing={handleRegister}
-            placeholder="Re-enter your password"
+            placeholder="Confirm your password"
             placeholderTextColor={colors.textMuted}
             returnKeyType="go"
             secureTextEntry
-            className="min-h-14 rounded-2xl border border-line bg-surface-muted px-4 text-text"
-            style={authStyles.input}
+            className="min-h-[54px] flex-1 pl-2 text-sm text-text"
+            style={authStyles.inlineInput}
             textContentType="newPassword"
             value={confirmPassword}
           />
-
-          {errorMessage ? (
-            <Text accessibilityRole="alert" style={authStyles.error}>
-              {errorMessage}
-            </Text>
-          ) : null}
-          {confirmationMessage ? (
-            <Text accessibilityRole="alert" style={authStyles.confirmation}>
-              {confirmationMessage}
-            </Text>
-          ) : null}
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Create account"
-            accessibilityState={{ disabled: isSubmitting }}
-            disabled={isSubmitting}
-            onPress={handleRegister}
-            style={({ pressed }) => [
-              authStyles.submitButton,
-              pressed && !isSubmitting && authStyles.submitPressed,
-              isSubmitting && authStyles.submitDisabled,
-            ]}
-          >
-            {isSubmitting ? (
-              <ActivityIndicator color={colors.surface} />
-            ) : (
-              <Text style={authStyles.submitText}>Create account</Text>
-            )}
-          </Pressable>
         </View>
+
+        {errorMessage ? (
+          <Text accessibilityRole="alert" style={authStyles.error}>
+            {errorMessage}
+          </Text>
+        ) : null}
+        {confirmationMessage ? (
+          <Text accessibilityRole="alert" style={authStyles.confirmation}>
+            {confirmationMessage}
+          </Text>
+        ) : null}
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Create account"
+          accessibilityState={{ disabled: isSubmitting }}
+          disabled={isSubmitting}
+          onPress={handleRegister}
+          style={({ pressed }) => [
+            authStyles.submitButton,
+            pressed && !isSubmitting && authStyles.submitPressed,
+            isSubmitting && authStyles.submitDisabled,
+          ]}
+        >
+          {isSubmitting ? (
+            <ActivityIndicator color={colors.surface} />
+          ) : (
+            <Text style={authStyles.submitText}>Create Account</Text>
+          )}
+        </Pressable>
       </View>
     </AuthScreenLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  sectionHeading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginBottom: spacing.sm,
+  form: {
+    width: '100%',
   },
-  locationHint: {
+  locationBlock: {
     marginTop: spacing.sm,
-    marginBottom: spacing.md,
-    color: colors.textMuted,
-    fontSize: typography.caption,
-    lineHeight: 18,
   },
 });
 

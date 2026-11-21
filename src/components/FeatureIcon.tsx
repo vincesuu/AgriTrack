@@ -9,7 +9,8 @@ type FeatureIconTone =
   | 'amber'
   | 'danger'
   | 'inverse'
-  | 'nav';
+  | 'nav'
+  | 'navActive';
 
 type FeatureIconProps = {
   icon: LucideIcon;
@@ -53,6 +54,11 @@ const toneStyles: Record<
     borderColor: 'rgba(255,255,255,0.12)',
     color: 'rgba(255,255,255,0.75)',
   },
+  navActive: {
+    backgroundColor: '#B9D88B',
+    borderColor: '#B9D88B',
+    color: colors.forestDeep,
+  },
 };
 
 function FeatureIcon({
@@ -77,7 +83,8 @@ function FeatureIcon({
           borderRadius: Math.min(radii.md, size / 3),
         },
         style,
-      ]}>
+      ]}
+    >
       <Icon color={palette.color} size={iconSize} strokeWidth={1.9} />
     </View>
   );
