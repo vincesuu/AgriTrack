@@ -507,11 +507,18 @@ function ProblemsScreen() {
   };
 
   const refreshQueueSummary = async () => {
+    const attempt = loadAttemptRef.current;
     try {
       const summary = await getCropProblemQueueSummary();
+      if (attempt !== loadAttemptRef.current) {
+        return;
+      }
       setPendingOperations(summary.pendingOperations);
       setFailedOperations(summary.failedOperations);
     } catch (error) {
+      if (attempt !== loadAttemptRef.current) {
+        return;
+      }
       setSyncNotice(
         `Crop problem changes were saved, but sync status could not be refreshed: ${getErrorMessage(
           error,
@@ -569,7 +576,7 @@ function ProblemsScreen() {
         const result = await createCropProblem(input);
         setProblems(current => sortProblems([result.problem, ...current]));
       }
-      await refreshQueueSummary();
+      refreshQueueSummary();
       closeForm();
     } catch (error) {
       setFormError(
@@ -596,7 +603,7 @@ function ProblemsScreen() {
       setProblems(current =>
         current.filter(problem => problem.id !== problemId),
       );
-      await refreshQueueSummary();
+      refreshQueueSummary();
     } catch (error) {
       setActionError(
         getErrorMessage(error, 'Could not delete the crop problem report.'),

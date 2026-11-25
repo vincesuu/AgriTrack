@@ -2,7 +2,12 @@ import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import { Alert } from 'react-native';
 import FarmsScreen from '../src/screens/FarmsScreen';
-import { createFarm, getFarms, updateFarm } from '../src/services/farmService';
+import {
+  createFarm,
+  deleteFarm,
+  getFarms,
+  updateFarm,
+} from '../src/services/farmService';
 import type { FarmRecord } from '../src/types/farm';
 import type {
   FarmMutationResult,
@@ -222,5 +227,95 @@ test('rapid duplicate farm submissions create only one record', async () => {
   await ReactTestRenderer.act(async () => {
     finishSave({ farm: existingFarm, source: 'network' });
   });
+  await ReactTestRenderer.act(async () => renderer.unmount());
+});
+
+test('offline farm create and edit close the form and release submitting', async () => {
+  const result = {
+    farm: { ...existingFarm, syncStatus: 'pending' as const },
+    source: 'offline' as const,
+  };
+  jest.mocked(createFarm).mockResolvedValue(result);
+  jest.mocked(updateFarm).mockResolvedValue(result);
+  const renderer = await openCreateForm();
+  await enterRequiredFarmDetails(renderer);
+  await submitFarm(renderer);
+  expect(
+    renderer.root.findAllByProps({ accessibilityLabel: 'Save farm' }),
+  ).toHaveLength(0);
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  await ReactTestRenderer.act(async () => {
+    renderer.root
+      .findByProps({ accessibilityLabel: 'Actions for Rice Farm' })
+      .props.onPress();
+  });
+  const edit = alert.mock.calls[0][2]?.find(
+    button => button.text === 'Edit farm',
+  )?.onPress;
+  await ReactTestRenderer.act(async () => edit?.());
+  await submitFarm(renderer, 'Save farm changes');
+  expect(updateFarm).toHaveBeenCalledTimes(1);
+  expect(
+    renderer.root.findAllByProps({ accessibilityLabel: 'Save farm changes' }),
+  ).toHaveLength(0);
+  expect(
+    renderer.root.findByProps({ accessibilityLabel: 'Add farm' }).props
+      .disabled,
+  ).not.toBe(true);
+  await ReactTestRenderer.act(async () => renderer.unmount());
+});
+
+test('farm validation and save errors leave the form usable for retry', async () => {
+  jest
+    .mocked(createFarm)
+    .mockRejectedValue(new Error('Device storage is full'));
+  const renderer = await openCreateForm();
+  await submitFarm(renderer);
+  expect(createFarm).not.toHaveBeenCalled();
+  expect(
+    renderer.root.findByProps({ accessibilityLabel: 'Save farm' }).props
+      .disabled,
+  ).not.toBe(true);
+  await enterRequiredFarmDetails(renderer);
+  await submitFarm(renderer);
+  await submitFarm(renderer);
+  expect(createFarm).toHaveBeenCalledTimes(2);
+  expect(
+    renderer.root.findByProps({ accessibilityLabel: 'Save farm' }).props
+      .disabled,
+  ).not.toBe(true);
+  await ReactTestRenderer.act(async () => renderer.unmount());
+});
+
+test('offline farm deletion finishes without awaiting a network refresh', async () => {
+  jest.mocked(deleteFarm).mockResolvedValue({ source: 'offline' });
+  jest.mocked(getFarms).mockResolvedValue(freshFarms([existingFarm]));
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  let renderer!: ReactTestRenderer.ReactTestRenderer;
+  await ReactTestRenderer.act(async () => {
+    renderer = ReactTestRenderer.create(<FarmsScreen />);
+  });
+  await ReactTestRenderer.act(async () => {
+    renderer.root
+      .findByProps({ accessibilityLabel: 'Actions for Rice Farm' })
+      .props.onPress();
+  });
+  const remove = alert.mock.calls[0][2]?.find(
+    button => button.text === 'Delete farm',
+  )?.onPress;
+  await ReactTestRenderer.act(async () => remove?.());
+  const confirm = alert.mock.calls[1][2]?.find(
+    button => button.text === 'Delete',
+  )?.onPress;
+  jest.mocked(getFarms).mockReturnValue(new Promise(() => undefined));
+  await ReactTestRenderer.act(async () => {
+    await confirm?.();
+  });
+  expect(deleteFarm).toHaveBeenCalledWith(existingFarm.id);
+  expect(getFarms).toHaveBeenLastCalledWith({ cacheOnly: true });
+  expect(
+    renderer.root.findByProps({ accessibilityLabel: 'Add farm' }).props
+      .disabled,
+  ).not.toBe(true);
   await ReactTestRenderer.act(async () => renderer.unmount());
 });

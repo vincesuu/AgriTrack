@@ -1,4 +1,6 @@
 import { getResourceRequestEpoch } from './cacheService';
+import { readStoredSession } from './sessionStorage';
+import { runSupabaseRequest, withRequestTimeout } from './requestTimeout';
 import { supabase } from './supabase';
 import { fetchResourceWithCache, updateCachedResource } from './cacheService';
 import { isNetworkFailure } from './networkErrors';
@@ -32,6 +34,7 @@ export type FarmReadResult = {
 };
 
 export type FarmReadOptions = {
+  cacheOnly?: boolean;
   beforeNetwork?: Promise<unknown>;
   onCachedData?: (result: FarmReadResult) => void | Promise<void>;
 };
@@ -54,7 +57,12 @@ async function readPersistedSession(): Promise<SupabaseSessionRead> {
   const epoch = getResourceRequestEpoch();
   const pendingRead =
     (activeSessionEpoch === epoch ? activeSessionRead : null) ??
-    supabase.auth.getSession();
+    (async () => {
+      const storedSession = await readStoredSession();
+      return storedSession
+        ? { data: { session: storedSession }, error: null }
+        : withRequestTimeout(supabase.auth.getSession());
+    })();
   activeSessionRead = pendingRead;
   activeSessionEpoch = epoch;
   try {
@@ -127,6 +135,7 @@ export async function getFarms(
       resource: FARM_RESOURCE,
       isValidData: isFarmArray,
       beforeFetch: options.beforeNetwork,
+      cacheOnly: options.cacheOnly,
       onCachedData: async cached => {
         const operations = await operationsPromise;
         await options.onCachedData?.({
@@ -153,10 +162,12 @@ export async function getFarms(
         }
       },
       fetchFresh: async () => {
-        const { data, error } = await supabase
-          .from('farms')
-          .select(FARM_COLUMNS)
-          .order('created_at', { ascending: false });
+        const { data, error } = await runSupabaseRequest(
+          supabase
+            .from('farms')
+            .select(FARM_COLUMNS)
+            .order('created_at', { ascending: false }),
+        );
 
         if (error) {
           throw new Error(`Could not load farms: ${error.message}`);
@@ -200,11 +211,17 @@ export async function createFarm(
   const localFarm = createLocalFarm(ownerId, input);
 
   try {
-    const { data, error } = await supabase
-      .from('farms')
-      .insert({ id: localFarm.id, owner_id: ownerId, ...getFarmValues(input) })
-      .select(FARM_COLUMNS)
-      .single();
+    const { data, error } = await runSupabaseRequest(
+      supabase
+        .from('farms')
+        .insert({
+          id: localFarm.id,
+          owner_id: ownerId,
+          ...getFarmValues(input),
+        })
+        .select(FARM_COLUMNS)
+        .single(),
+    );
 
     if (error) {
       if (isNetworkFailure(error)) {
@@ -284,12 +301,14 @@ export async function updateFarm(
   }
 
   try {
-    const { data, error } = await supabase
-      .from('farms')
-      .update(getFarmValues(input))
-      .eq('id', id)
-      .select(FARM_COLUMNS)
-      .single();
+    const { data, error } = await runSupabaseRequest(
+      supabase
+        .from('farms')
+        .update(getFarmValues(input))
+        .eq('id', id)
+        .select(FARM_COLUMNS)
+        .single(),
+    );
 
     if (error) {
       if (isNetworkFailure(error)) {
@@ -334,12 +353,9 @@ export async function deleteFarm(id: string): Promise<FarmDeleteResult> {
     };
   }
   try {
-    const { error } = await supabase
-      .from('farms')
-      .delete()
-      .eq('id', id)
-      .select('id')
-      .single();
+    const { error } = await runSupabaseRequest(
+      supabase.from('farms').delete().eq('id', id).select('id').single(),
+    );
 
     if (error) {
       if (isNetworkFailure(error)) {

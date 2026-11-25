@@ -1,15 +1,29 @@
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
-import { FlatList, StyleSheet, Text } from 'react-native';
+import { Alert, FlatList, StyleSheet, Text } from 'react-native';
 import CropsScreen from '../src/screens/CropsScreen';
 import ActivitiesScreen from '../src/screens/ActivitiesScreen';
 import ProblemsScreen from '../src/screens/ProblemsScreen';
 import { getFarms } from '../src/services/farmService';
-import { getCrops, createCrop } from '../src/services/cropService';
-import { getActivities, createActivity } from '../src/services/activityService';
+import {
+  getCrops,
+  createCrop,
+  updateCrop,
+  deleteCrop,
+} from '../src/services/cropService';
+import {
+  getActivities,
+  createActivity,
+  updateActivity,
+  deleteActivity,
+  getActivityQueueSummary,
+} from '../src/services/activityService';
 import {
   getCropProblems,
   createCropProblem,
+  updateCropProblem,
+  deleteCropProblem,
+  getCropProblemQueueSummary,
 } from '../src/services/cropProblemService';
 
 jest.mock('@react-navigation/native', () => ({
@@ -18,6 +32,9 @@ jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ navigate: jest.fn() }),
 }));
 jest.mock('../src/services/farmService', () => ({ getFarms: jest.fn() }));
+jest.mock('../src/services/supabase', () => ({
+  supabase: { auth: { getSession: () => new Promise(() => undefined) } },
+}));
 jest.mock('../src/services/cropService', () => ({
   getCrops: jest.fn(),
   createCrop: jest.fn(),
@@ -29,12 +46,14 @@ jest.mock('../src/services/activityService', () => ({
   createActivity: jest.fn(),
   updateActivity: jest.fn(),
   deleteActivity: jest.fn(),
+  getActivityQueueSummary: jest.fn(),
 }));
 jest.mock('../src/services/cropProblemService', () => ({
   getCropProblems: jest.fn(),
   createCropProblem: jest.fn(),
   updateCropProblem: jest.fn(),
   deleteCropProblem: jest.fn(),
+  getCropProblemQueueSummary: jest.fn(),
 }));
 jest.mock('../src/services/offlineSyncService', () => ({
   syncPendingOperations: jest.fn().mockResolvedValue({}),
@@ -126,6 +145,12 @@ const problem = {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest
+    .mocked(getActivityQueueSummary)
+    .mockResolvedValue({ pendingOperations: 0, failedOperations: 0 });
+  jest
+    .mocked(getCropProblemQueueSummary)
+    .mockResolvedValue({ pendingOperations: 0, failedOperations: 0 });
   jest.mocked(getFarms).mockResolvedValue({ ...common, data: [farm] });
   jest.mocked(getCrops).mockImplementation(async options => {
     await options?.onCachedData?.({ ...common, source: 'cache', data: [crop] });
@@ -143,6 +168,11 @@ const cases = [
     records: getCrops,
     record: crop,
     create: createCrop,
+    update: updateCrop,
+    remove: deleteCrop,
+    edit: 'Edit Rice',
+    deleteLabel: 'Delete Rice',
+    saveEdit: 'Save crop changes',
     key: 'crop',
     add: 'Add crop',
     save: 'Save crop',
@@ -152,6 +182,11 @@ const cases = [
     records: getActivities,
     record: activity,
     create: createActivity,
+    update: updateActivity,
+    remove: deleteActivity,
+    edit: 'Edit Planting activity',
+    deleteLabel: 'Delete Planting activity',
+    saveEdit: 'Save activity changes',
     key: 'activity',
     add: 'Add activity',
     save: 'Save activity',
@@ -161,6 +196,11 @@ const cases = [
     records: getCropProblems,
     record: problem,
     create: createCropProblem,
+    update: updateCropProblem,
+    remove: deleteCropProblem,
+    edit: 'Edit Disease report',
+    deleteLabel: 'Delete Disease report',
+    saveEdit: 'Save problem report changes',
     key: 'problem',
     add: 'Add problem report',
     save: 'Save problem report',
@@ -308,3 +348,258 @@ test('an explicit disease report keeps its disease label even when its descripti
   ).toHaveLength(0);
   await act(async () => tree.unmount());
 });
+
+async function fillCreate(tree: Renderer.ReactTestRenderer, key: string) {
+  await act(async () => {
+    if (key !== 'problem') {
+      tree.root
+        .findByProps({ accessibilityLabel: 'Choose test farm' })
+        .props.onPress();
+    }
+    if (key === 'crop') {
+      tree.root
+        .findByProps({ accessibilityLabel: 'Crop name, required' })
+        .props.onChangeText('Corn');
+    }
+    if (key === 'problem') {
+      tree.root
+        .findByProps({ accessibilityLabel: 'Choose test crop' })
+        .props.onPress();
+      tree.root
+        .findByProps({ accessibilityLabel: 'Problem description, required' })
+        .props.onChangeText('Observed symptoms');
+    }
+  });
+}
+
+test.each(cases)(
+  '$key validation returns without leaving the form busy, even if auth diagnostics would stall',
+  async ({ Screen, key, record, create, add, save }) => {
+    const warn = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined);
+    (create as jest.Mock).mockResolvedValue({
+      [key]: { ...record, id: 'validated-new-record' },
+      source: 'offline',
+    });
+    let tree!: Renderer.ReactTestRenderer;
+    try {
+      await act(async () => {
+        tree = Renderer.create(<Screen />);
+      });
+      await act(async () => {
+        tree.root.findByProps({ accessibilityLabel: add }).props.onPress();
+      });
+      await act(async () => {
+        await tree.root
+          .findByProps({ accessibilityLabel: save })
+          .props.onPress();
+      });
+      expect(create).not.toHaveBeenCalled();
+      expect(
+        tree.root.findByProps({ accessibilityLabel: save }).props.disabled,
+      ).not.toBe(true);
+      await fillCreate(tree, key);
+      await act(async () => {
+        await tree.root
+          .findByProps({ accessibilityLabel: save })
+          .props.onPress();
+      });
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(
+        tree.root.findAllByProps({ accessibilityLabel: save }),
+      ).toHaveLength(0);
+    } finally {
+      await act(async () => tree?.unmount());
+      warn.mockRestore();
+    }
+  },
+);
+
+test.each(cases)(
+  '$key offline create/edit closes the form and clears submitting even when queue-summary refresh stalls',
+  async ({
+    Screen,
+    key,
+    record,
+    create,
+    update,
+    add,
+    save,
+    edit,
+    saveEdit,
+  }) => {
+    jest
+      .mocked(getActivityQueueSummary)
+      .mockReturnValue(new Promise(() => undefined));
+    jest
+      .mocked(getCropProblemQueueSummary)
+      .mockReturnValue(new Promise(() => undefined));
+    (create as jest.Mock).mockResolvedValue({
+      [key]: { ...record, id: 'new-record', syncStatus: 'pending' },
+      source: 'offline',
+    });
+    (update as jest.Mock).mockResolvedValue({
+      [key]: { ...record, syncStatus: 'pending' },
+      source: 'offline',
+    });
+    let tree!: Renderer.ReactTestRenderer;
+    await act(async () => {
+      tree = Renderer.create(<Screen />);
+    });
+    await act(async () => {
+      tree.root.findByProps({ accessibilityLabel: add }).props.onPress();
+    });
+    await fillCreate(tree, key);
+    await act(async () => {
+      await tree.root.findByProps({ accessibilityLabel: save }).props.onPress();
+    });
+    expect(tree.root.findAllByProps({ accessibilityLabel: save })).toHaveLength(
+      0,
+    );
+    expect(
+      tree.root.findByProps({ accessibilityLabel: add }).props.disabled,
+    ).not.toBe(true);
+    await act(async () => {
+      tree.root.findAllByProps({ accessibilityLabel: edit })[0].props.onPress();
+    });
+    await act(async () => {
+      await tree.root
+        .findByProps({ accessibilityLabel: saveEdit })
+        .props.onPress();
+    });
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(
+      tree.root.findAllByProps({ accessibilityLabel: saveEdit }),
+    ).toHaveLength(0);
+    expect(
+      tree.root.findByProps({ accessibilityLabel: add }).props.disabled,
+    ).not.toBe(true);
+    await act(async () => tree.unmount());
+  },
+);
+
+test.each(cases)(
+  '$key save failure clears the submitting guard and permits retry',
+  async ({ Screen, key, create, add, save }) => {
+    const warn = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined);
+    (create as jest.Mock).mockRejectedValue(
+      new Error('Device storage is full'),
+    );
+    let tree!: Renderer.ReactTestRenderer;
+    try {
+      await act(async () => {
+        tree = Renderer.create(<Screen />);
+      });
+      await act(async () => {
+        tree.root.findByProps({ accessibilityLabel: add }).props.onPress();
+      });
+      await fillCreate(tree, key);
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await act(async () => {
+          await tree.root
+            .findByProps({ accessibilityLabel: save })
+            .props.onPress();
+        });
+        expect(
+          tree.root.findByProps({ accessibilityLabel: save }).props.disabled,
+        ).not.toBe(true);
+      }
+      expect(create).toHaveBeenCalledTimes(2);
+      expect(
+        tree.root.findAllByProps({ children: 'Device storage is full' }).length,
+      ).toBeGreaterThan(0);
+    } finally {
+      await act(async () => tree?.unmount());
+      warn.mockRestore();
+    }
+  },
+);
+
+test.each(cases)(
+  '$key offline delete completes and clears loading without waiting for queue-summary refresh',
+  async ({ Screen, record, remove, deleteLabel, add }) => {
+    jest
+      .mocked(getActivityQueueSummary)
+      .mockReturnValue(new Promise(() => undefined));
+    jest
+      .mocked(getCropProblemQueueSummary)
+      .mockReturnValue(new Promise(() => undefined));
+    (remove as jest.Mock).mockResolvedValue({ source: 'offline' });
+    const alert = jest
+      .spyOn(Alert, 'alert')
+      .mockImplementation(() => undefined);
+    let tree!: Renderer.ReactTestRenderer;
+    try {
+      await act(async () => {
+        tree = Renderer.create(<Screen />);
+      });
+      await act(async () => {
+        tree.root
+          .findByProps({ accessibilityLabel: deleteLabel })
+          .props.onPress();
+      });
+      const confirm = alert.mock.calls[0][2]?.find(
+        button => button.text === 'Delete',
+      )?.onPress;
+      expect(confirm).toBeDefined();
+      await act(async () => {
+        await confirm!();
+      });
+      expect(remove).toHaveBeenCalledWith(record.id);
+      expect(tree.root.findByType(FlatList).props.data).toHaveLength(0);
+      expect(
+        tree.root.findByProps({ accessibilityLabel: add }).props.disabled,
+      ).not.toBe(true);
+    } finally {
+      await act(async () => tree?.unmount());
+      alert.mockRestore();
+    }
+  },
+);
+
+test.each(cases)(
+  '$key deletion errors clear busy state and permit retry',
+  async ({ Screen, remove, deleteLabel }) => {
+    (remove as jest.Mock).mockRejectedValue(
+      new Error('Device storage is full'),
+    );
+    const alert = jest
+      .spyOn(Alert, 'alert')
+      .mockImplementation(() => undefined);
+    const warn = jest
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined);
+    let tree!: Renderer.ReactTestRenderer;
+    try {
+      await act(async () => {
+        tree = Renderer.create(<Screen />);
+      });
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await act(async () => {
+          tree.root
+            .findByProps({ accessibilityLabel: deleteLabel })
+            .props.onPress();
+        });
+        const confirm = alert.mock.calls[attempt][2]?.find(
+          button => button.text === 'Delete',
+        )?.onPress;
+        expect(confirm).toBeDefined();
+        await act(async () => {
+          await confirm!();
+        });
+        expect(
+          tree.root.findByProps({ accessibilityLabel: deleteLabel }).props
+            .disabled,
+        ).not.toBe(true);
+      }
+      expect(remove).toHaveBeenCalledTimes(2);
+    } finally {
+      await act(async () => tree?.unmount());
+      alert.mockRestore();
+      warn.mockRestore();
+    }
+  },
+);

@@ -441,11 +441,18 @@ function ActivityScreen() {
     );
 
   const refreshQueueSummary = async () => {
+    const attempt = loadAttemptRef.current;
     try {
       const queueSummary = await getActivityQueueSummary();
+      if (attempt !== loadAttemptRef.current) {
+        return;
+      }
       setPendingOperations(queueSummary.pendingOperations);
       setFailedOperations(queueSummary.failedOperations);
     } catch (error) {
+      if (attempt !== loadAttemptRef.current) {
+        return;
+      }
       setSyncNotice(
         `Activity changes were saved, but sync status could not be refreshed: ${getErrorMessage(
           error,
@@ -504,7 +511,7 @@ function ActivityScreen() {
         const result = await createActivity(input);
         setActivities(current => sortActivities([result.activity, ...current]));
       }
-      await refreshQueueSummary();
+      refreshQueueSummary();
       closeForm();
     } catch (error) {
       setFormError(getErrorMessage(error, 'Could not save the activity.'));
@@ -530,7 +537,7 @@ function ActivityScreen() {
       setActivities(current =>
         current.filter(activity => activity.id !== activityId),
       );
-      await refreshQueueSummary();
+      refreshQueueSummary();
     } catch (error) {
       setActionError(getErrorMessage(error, 'Could not delete the activity.'));
     } finally {

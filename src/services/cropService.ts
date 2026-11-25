@@ -1,3 +1,4 @@
+import { runSupabaseRequest } from './requestTimeout';
 import { getResourceRequestEpoch } from './cacheService';
 import { supabase } from './supabase';
 import { fetchResourceWithCache, updateCachedResource } from './cacheService';
@@ -34,6 +35,7 @@ export type CropReadResult = {
 };
 
 export type CropReadOptions = {
+  cacheOnly?: boolean;
   beforeNetwork?: Promise<unknown>;
   onCachedData?: (result: CropReadResult) => void | Promise<void>;
 };
@@ -91,7 +93,7 @@ async function ensureFarmAvailableOffline(
 
   let farms;
   try {
-    farms = await getFarms();
+    farms = await getFarms({ cacheOnly: true });
   } catch {
     throw new Error(
       'This farm is not available on this device, so the crop could not be saved offline.',
@@ -124,6 +126,7 @@ export async function getCrops(
       resource: CROP_RESOURCE,
       isValidData: isCropArray,
       beforeFetch: options.beforeNetwork,
+      cacheOnly: options.cacheOnly,
       onCachedData: async cached => {
         const operations = await operationsPromise;
         await options.onCachedData?.({
@@ -158,10 +161,12 @@ export async function getCrops(
         }
       },
       fetchFresh: async () => {
-        const { data, error } = await supabase
-          .from('crops')
-          .select(CROP_COLUMNS)
-          .order('created_at', { ascending: false });
+        const { data, error } = await runSupabaseRequest(
+          supabase
+            .from('crops')
+            .select(CROP_COLUMNS)
+            .order('created_at', { ascending: false }),
+        );
         if (error) {
           throw error;
         }
@@ -225,11 +230,13 @@ export async function createCrop(
   }
 
   try {
-    const { data, error } = await supabase
-      .from('crops')
-      .insert({ id: localCrop.id, ...getCropValues(input) })
-      .select(CROP_COLUMNS)
-      .single();
+    const { data, error } = await runSupabaseRequest(
+      supabase
+        .from('crops')
+        .insert({ id: localCrop.id, ...getCropValues(input) })
+        .select(CROP_COLUMNS)
+        .single(),
+    );
 
     if (error) {
       if (isNetworkFailure(error)) {
@@ -321,12 +328,14 @@ export async function updateCrop(
   }
 
   try {
-    const { data, error } = await supabase
-      .from('crops')
-      .update(getCropValues(input))
-      .eq('id', id)
-      .select(CROP_COLUMNS)
-      .single();
+    const { data, error } = await runSupabaseRequest(
+      supabase
+        .from('crops')
+        .update(getCropValues(input))
+        .eq('id', id)
+        .select(CROP_COLUMNS)
+        .single(),
+    );
 
     if (error) {
       if (isNetworkFailure(error)) {
@@ -386,12 +395,9 @@ export async function deleteCrop(id: string): Promise<CropDeleteResult> {
   }
 
   try {
-    const { error } = await supabase
-      .from('crops')
-      .delete()
-      .eq('id', id)
-      .select('id')
-      .single();
+    const { error } = await runSupabaseRequest(
+      supabase.from('crops').delete().eq('id', id).select('id').single(),
+    );
     if (error) {
       if (isNetworkFailure(error)) {
         throw error;

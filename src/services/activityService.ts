@@ -1,3 +1,4 @@
+import { runSupabaseRequest } from './requestTimeout';
 import { getResourceRequestEpoch } from './cacheService';
 import { supabase } from './supabase';
 import {
@@ -155,7 +156,7 @@ async function ensureParentsAvailableOffline(
   userId: string,
   input: CreateActivityInput,
 ): Promise<void> {
-  const farms = await getFarms();
+  const farms = await getFarms({ cacheOnly: true });
   if (
     !farms.data.some(
       farm => farm.id === input.farm_id && farm.owner_id === userId,
@@ -169,7 +170,7 @@ async function ensureParentsAvailableOffline(
   if (input.crop_id === null) {
     return;
   }
-  const crops = await getCrops();
+  const crops = await getCrops({ cacheOnly: true });
   if (
     !crops.data.some(
       crop => crop.id === input.crop_id && crop.farm_id === input.farm_id,
@@ -258,11 +259,13 @@ export async function getActivities(
         }
       },
       fetchFresh: async () => {
-        const { data, error } = await supabase
-          .from('activities')
-          .select(ACTIVITY_COLUMNS)
-          .order('activity_date', { ascending: false })
-          .order('created_at', { ascending: false });
+        const { data, error } = await runSupabaseRequest(
+          supabase
+            .from('activities')
+            .select(ACTIVITY_COLUMNS)
+            .order('activity_date', { ascending: false })
+            .order('created_at', { ascending: false }),
+        );
         if (error) {
           throw error;
         }
@@ -326,11 +329,13 @@ export async function createActivity(
   }
 
   try {
-    const { data, error } = await supabase
-      .from('activities')
-      .insert({ id: localActivity.id, ...getActivityValues(input) })
-      .select(ACTIVITY_COLUMNS)
-      .single();
+    const { data, error } = await runSupabaseRequest(
+      supabase
+        .from('activities')
+        .insert({ id: localActivity.id, ...getActivityValues(input) })
+        .select(ACTIVITY_COLUMNS)
+        .single(),
+    );
     if (error) {
       if (isNetworkFailure(error)) {
         throw error;
@@ -404,12 +409,14 @@ export async function updateActivity(
   }
 
   try {
-    const { data, error } = await supabase
-      .from('activities')
-      .update(getActivityValues(input))
-      .eq('id', id)
-      .select(ACTIVITY_COLUMNS)
-      .single();
+    const { data, error } = await runSupabaseRequest(
+      supabase
+        .from('activities')
+        .update(getActivityValues(input))
+        .eq('id', id)
+        .select(ACTIVITY_COLUMNS)
+        .single(),
+    );
     if (error) {
       if (isNetworkFailure(error)) {
         throw error;
@@ -467,12 +474,9 @@ export async function deleteActivity(
   }
 
   try {
-    const { error } = await supabase
-      .from('activities')
-      .delete()
-      .eq('id', id)
-      .select('id')
-      .single();
+    const { error } = await runSupabaseRequest(
+      supabase.from('activities').delete().eq('id', id).select('id').single(),
+    );
     if (error) {
       if (isNetworkFailure(error)) {
         throw error;

@@ -2,6 +2,8 @@ import type { AuthChangeEvent, Session, User } from '@supabase/supabase-js';
 import { BOHOL_LOCATIONS } from '../constants/boholLocations';
 import type { BoholLocation } from '../types/bohol';
 import { supabase } from './supabase';
+import { readStoredSession } from './sessionStorage';
+import { runSupabaseRequest, withRequestTimeout } from './requestTimeout';
 
 export type RegisterInput = {
   fullName: string;
@@ -35,13 +37,15 @@ function profileDataFromUser(user: User): ProfileData {
 }
 
 async function createProfile(userId: string, profile: ProfileData) {
-  const { error } = await supabase.from('profiles').insert({
-    id: userId,
-    full_name: profile.fullName || null,
-    phone: profile.phone || null,
-    municipality: profile.municipality,
-    province: 'Bohol',
-  });
+  const { error } = await runSupabaseRequest(
+    supabase.from('profiles').insert({
+      id: userId,
+      full_name: profile.fullName || null,
+      phone: profile.phone || null,
+      municipality: profile.municipality,
+      province: 'Bohol',
+    }),
+  );
 
   if (error) {
     throw new Error(
@@ -51,11 +55,9 @@ async function createProfile(userId: string, profile: ProfileData) {
 }
 
 async function ensureProfile(user: User) {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('id')
-    .eq('id', user.id)
-    .maybeSingle();
+  const { data, error } = await runSupabaseRequest(
+    supabase.from('profiles').select('id').eq('id', user.id).maybeSingle(),
+  );
 
   if (error) {
     throw new Error(`Could not check your profile: ${error.message}`);
@@ -127,7 +129,11 @@ export async function logout(): Promise<void> {
 }
 
 export async function getCurrentSession(): Promise<Session | null> {
-  const { data, error } = await supabase.auth.getSession();
+  const stored = await readStoredSession();
+  if (stored) {
+    return stored;
+  }
+  const { data, error } = await withRequestTimeout(supabase.auth.getSession());
 
   if (error) {
     throw error;

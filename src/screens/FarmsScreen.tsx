@@ -390,7 +390,18 @@ function FarmsScreen() {
       } else if (result.source === 'cancelled-create') {
         setSaveNotice('Unsynced farm removed from this device.');
       }
-      await loadFarms(false);
+      const attempt = loadAttemptRef.current;
+      // Re-read only local queue/cache state; a delete must not await a refresh.
+      getFarms({ cacheOnly: true }).then(
+        summary => {
+          if (attempt !== loadAttemptRef.current) {
+            return;
+          }
+          setPendingOperations(summary.pendingOperations);
+          setFailedOperations(summary.failedOperations);
+        },
+        () => undefined,
+      );
     } catch (error) {
       setActionError(getErrorMessage(error, 'Could not delete the farm.'));
     } finally {

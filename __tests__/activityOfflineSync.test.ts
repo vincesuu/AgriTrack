@@ -91,8 +91,7 @@ function createQuery(table: string): Query {
     eq: jest.fn(),
     select: jest.fn(),
     single: jest.fn(),
-    then: resolve =>
-      Promise.resolve({ data: null, error: null }).then(resolve),
+    then: resolve => Promise.resolve({ data: null, error: null }).then(resolve),
   };
   for (const method of [
     query.upsert,
@@ -202,6 +201,7 @@ it('keeps Activity dependent on pending Crop and Farm creates when a parent fail
     crops: { synced: 0, pending: 1, failed: 0 },
     activities: { synced: 0, pending: 1, failed: 0 },
     cropProblems: { synced: 0, pending: 0, failed: 0 },
+    profiles: { synced: 0, pending: 0, failed: 0 },
   });
   expect(requestedTables).toEqual(['farms']);
   expect(queries.get('crops')?.upsert).not.toHaveBeenCalled();
@@ -234,6 +234,7 @@ it('leaves Activity pending when its Crop create fails even after the Farm synce
     crops: { synced: 0, pending: 0, failed: 1 },
     activities: { synced: 0, pending: 1, failed: 0 },
     cropProblems: { synced: 0, pending: 0, failed: 0 },
+    profiles: { synced: 0, pending: 0, failed: 0 },
   });
   expect(requestedTables).toEqual(['farms', 'crops']);
   expect(queries.get('activities')?.upsert).not.toHaveBeenCalled();

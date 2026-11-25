@@ -111,3 +111,56 @@ test('rapid sign-out taps send one request', async () => {
   await act(async () => finish());
   await act(async () => tree.unmount());
 });
+
+test('a local profile save closes editing and validation/errors release submitting for retry', async () => {
+  let tree!: Renderer.ReactTestRenderer;
+  await act(async () => {
+    tree = Renderer.create(<ProfileScreen />);
+  });
+  await act(async () => {
+    tree.root
+      .findByProps({ accessibilityLabel: 'Edit profile' })
+      .props.onPress();
+  });
+  const changeName = async (name: string) =>
+    act(async () => {
+      tree.root
+        .findByProps({ accessibilityLabel: 'Full name, required' })
+        .props.onChangeText(name);
+    });
+  const save = async () =>
+    act(async () => {
+      await tree.root
+        .findByProps({ accessibilityLabel: 'Save profile changes' })
+        .props.onPress();
+    });
+  await changeName('');
+  await save();
+  expect(updateFarmerProfile).not.toHaveBeenCalled();
+  expect(
+    tree.root.findByProps({ accessibilityLabel: 'Save profile changes' }).props
+      .disabled,
+  ).not.toBe(true);
+  await changeName('Offline farmer');
+  jest
+    .mocked(updateFarmerProfile)
+    .mockRejectedValueOnce(new Error('Device storage is full'));
+  await save();
+  expect(
+    tree.root.findByProps({ accessibilityLabel: 'Save profile changes' }).props
+      .disabled,
+  ).not.toBe(true);
+  jest
+    .mocked(updateFarmerProfile)
+    .mockResolvedValue({ ...profile, full_name: 'Offline farmer' });
+  await save();
+  expect(updateFarmerProfile).toHaveBeenCalledTimes(2);
+  expect(
+    tree.root.findAllByProps({ accessibilityLabel: 'Save profile changes' }),
+  ).toHaveLength(0);
+  expect(
+    tree.root.findByProps({ accessibilityLabel: 'Edit profile' }).props
+      .disabled,
+  ).not.toBe(true);
+  await act(async () => tree.unmount());
+});

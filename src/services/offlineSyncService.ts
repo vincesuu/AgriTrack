@@ -1,4 +1,7 @@
+import { runSupabaseRequest } from './requestTimeout';
 import { supabase } from './supabase';
+import { getLocalAuthenticatedUserId } from './farmService';
+import { isFarmerProfile } from '../types/profile';
 import { updateCachedResourceStrict } from './cacheService';
 import {
   getOfflineQueue,
@@ -46,6 +49,7 @@ export type OfflineSyncResult = {
   crops: EntitySyncResult;
   activities: EntitySyncResult;
   cropProblems: EntitySyncResult;
+  profiles: EntitySyncResult;
 };
 
 let activeSync: Promise<OfflineSyncResult> | null = null;
@@ -115,18 +119,20 @@ async function applyFarmOperation(
   operation: FarmQueueOperation,
 ): Promise<FarmRecord | null> {
   if (operation.operation === 'create') {
-    const { data, error } = await supabase
-      .from('farms')
-      .upsert(
-        {
-          id: operation.payload.id,
-          owner_id: operation.userId,
-          ...getFarmValues(operation.payload),
-        },
-        { onConflict: 'id' },
-      )
-      .select(FARM_COLUMNS)
-      .single();
+    const { data, error } = await runSupabaseRequest(
+      supabase
+        .from('farms')
+        .upsert(
+          {
+            id: operation.payload.id,
+            owner_id: operation.userId,
+            ...getFarmValues(operation.payload),
+          },
+          { onConflict: 'id' },
+        )
+        .select(FARM_COLUMNS)
+        .single(),
+    );
     if (error) {
       throw error;
     }
@@ -134,24 +140,28 @@ async function applyFarmOperation(
   }
 
   if (operation.operation === 'update') {
-    const { data, error } = await supabase
-      .from('farms')
-      .update(getFarmValues(operation.payload))
-      .eq('id', operation.entityId)
-      .eq('owner_id', operation.userId)
-      .select(FARM_COLUMNS)
-      .single();
+    const { data, error } = await runSupabaseRequest(
+      supabase
+        .from('farms')
+        .update(getFarmValues(operation.payload))
+        .eq('id', operation.entityId)
+        .eq('owner_id', operation.userId)
+        .select(FARM_COLUMNS)
+        .single(),
+    );
     if (error) {
       throw error;
     }
     return data as FarmRecord;
   }
 
-  const { error } = await supabase
-    .from('farms')
-    .delete()
-    .eq('id', operation.entityId)
-    .eq('owner_id', operation.userId);
+  const { error } = await runSupabaseRequest(
+    supabase
+      .from('farms')
+      .delete()
+      .eq('id', operation.entityId)
+      .eq('owner_id', operation.userId),
+  );
   if (error) {
     throw error;
   }
@@ -162,14 +172,16 @@ async function applyCropOperation(
   operation: CropQueueOperation,
 ): Promise<Crop | null> {
   if (operation.operation === 'create') {
-    const { data, error } = await supabase
-      .from('crops')
-      .upsert(
-        { id: operation.payload.id, ...getCropValues(operation.payload) },
-        { onConflict: 'id' },
-      )
-      .select(CROP_COLUMNS)
-      .single();
+    const { data, error } = await runSupabaseRequest(
+      supabase
+        .from('crops')
+        .upsert(
+          { id: operation.payload.id, ...getCropValues(operation.payload) },
+          { onConflict: 'id' },
+        )
+        .select(CROP_COLUMNS)
+        .single(),
+    );
     if (error) {
       throw error;
     }
@@ -177,22 +189,23 @@ async function applyCropOperation(
   }
 
   if (operation.operation === 'update') {
-    const { data, error } = await supabase
-      .from('crops')
-      .update(getCropValues(operation.payload))
-      .eq('id', operation.entityId)
-      .select(CROP_COLUMNS)
-      .single();
+    const { data, error } = await runSupabaseRequest(
+      supabase
+        .from('crops')
+        .update(getCropValues(operation.payload))
+        .eq('id', operation.entityId)
+        .select(CROP_COLUMNS)
+        .single(),
+    );
     if (error) {
       throw error;
     }
     return data as Crop;
   }
 
-  const { error } = await supabase
-    .from('crops')
-    .delete()
-    .eq('id', operation.entityId);
+  const { error } = await runSupabaseRequest(
+    supabase.from('crops').delete().eq('id', operation.entityId),
+  );
   if (error) {
     throw error;
   }
@@ -203,14 +216,16 @@ async function applyActivityOperation(
   operation: ActivityQueueOperation,
 ): Promise<Activity | null> {
   if (operation.operation === 'create') {
-    const { data, error } = await supabase
-      .from('activities')
-      .upsert(
-        { id: operation.payload.id, ...getActivityValues(operation.payload) },
-        { onConflict: 'id' },
-      )
-      .select(ACTIVITY_COLUMNS)
-      .single();
+    const { data, error } = await runSupabaseRequest(
+      supabase
+        .from('activities')
+        .upsert(
+          { id: operation.payload.id, ...getActivityValues(operation.payload) },
+          { onConflict: 'id' },
+        )
+        .select(ACTIVITY_COLUMNS)
+        .single(),
+    );
     if (error) {
       throw error;
     }
@@ -218,22 +233,23 @@ async function applyActivityOperation(
   }
 
   if (operation.operation === 'update') {
-    const { data, error } = await supabase
-      .from('activities')
-      .update(getActivityValues(operation.payload))
-      .eq('id', operation.entityId)
-      .select(ACTIVITY_COLUMNS)
-      .single();
+    const { data, error } = await runSupabaseRequest(
+      supabase
+        .from('activities')
+        .update(getActivityValues(operation.payload))
+        .eq('id', operation.entityId)
+        .select(ACTIVITY_COLUMNS)
+        .single(),
+    );
     if (error) {
       throw error;
     }
     return data as Activity;
   }
 
-  const { error } = await supabase
-    .from('activities')
-    .delete()
-    .eq('id', operation.entityId);
+  const { error } = await runSupabaseRequest(
+    supabase.from('activities').delete().eq('id', operation.entityId),
+  );
   if (error) {
     throw error;
   }
@@ -244,17 +260,19 @@ async function applyCropProblemOperation(
   operation: CropProblemQueueOperation,
 ): Promise<CropProblem | null> {
   if (operation.operation === 'create') {
-    const { data, error } = await supabase
-      .from('crop_problems')
-      .upsert(
-        {
-          id: operation.payload.id,
-          ...getCropProblemValues(operation.payload),
-        },
-        { onConflict: 'id' },
-      )
-      .select(CROP_PROBLEM_COLUMNS)
-      .single();
+    const { data, error } = await runSupabaseRequest(
+      supabase
+        .from('crop_problems')
+        .upsert(
+          {
+            id: operation.payload.id,
+            ...getCropProblemValues(operation.payload),
+          },
+          { onConflict: 'id' },
+        )
+        .select(CROP_PROBLEM_COLUMNS)
+        .single(),
+    );
     if (error) {
       throw error;
     }
@@ -262,22 +280,23 @@ async function applyCropProblemOperation(
   }
 
   if (operation.operation === 'update') {
-    const { data, error } = await supabase
-      .from('crop_problems')
-      .update(getCropProblemValues(operation.payload))
-      .eq('id', operation.entityId)
-      .select(CROP_PROBLEM_COLUMNS)
-      .single();
+    const { data, error } = await runSupabaseRequest(
+      supabase
+        .from('crop_problems')
+        .update(getCropProblemValues(operation.payload))
+        .eq('id', operation.entityId)
+        .select(CROP_PROBLEM_COLUMNS)
+        .single(),
+    );
     if (error) {
       throw error;
     }
     return data as CropProblem;
   }
 
-  const { error } = await supabase
-    .from('crop_problems')
-    .delete()
-    .eq('id', operation.entityId);
+  const { error } = await runSupabaseRequest(
+    supabase.from('crop_problems').delete().eq('id', operation.entityId),
+  );
   if (error) {
     throw error;
   }
@@ -382,7 +401,9 @@ function addResult(
       ? results.crops
       : operation.entity === 'activity'
       ? results.activities
-      : results.cropProblems;
+      : operation.entity === 'cropProblem'
+      ? results.cropProblems
+      : results.profiles;
   counters[outcome] += 1;
 }
 
@@ -434,7 +455,11 @@ async function processQueue(userId: string): Promise<OfflineSyncResult> {
 
   const syncedIds = new Set<string>();
   for (const operation of orderedOperations) {
-    if (operation.entity !== 'farm' && operation.operation !== 'delete') {
+    if (
+      operation.entity !== 'farm' &&
+      operation.entity !== 'profile' &&
+      operation.operation !== 'delete'
+    ) {
       const currentQueue = await getOfflineQueue(userId);
       const payload = operation.payload;
       if (
@@ -531,13 +556,7 @@ async function processQueue(userId: string): Promise<OfflineSyncResult> {
       }
     }
 
-    const { data: authData, error: authError } =
-      await supabase.auth.getSession();
-    if (
-      authError ||
-      authData.session?.user.id !== userId ||
-      !authData.session.access_token
-    ) {
+    if ((await getLocalAuthenticatedUserId()) !== userId) {
       throw new Error('The signed-in account changed. Sync was stopped.');
     }
 
@@ -561,9 +580,31 @@ async function processQueue(userId: string): Promise<OfflineSyncResult> {
       } else if (operation.entity === 'activity') {
         const serverActivity = await applyActivityOperation(operation);
         await reconcileActivityCache(userId, operation, serverActivity);
-      } else {
+      } else if (operation.entity === 'cropProblem') {
         const serverProblem = await applyCropProblemOperation(operation);
         await reconcileCropProblemCache(userId, operation, serverProblem);
+      } else {
+        const { data, error } = await runSupabaseRequest(
+          supabase
+            .from('profiles')
+            .update(operation.payload)
+            .eq('id', userId)
+            .select('full_name, phone, municipality, province')
+            .single(),
+        );
+        if (error) {
+          throw error;
+        }
+        if (!isFarmerProfile(data)) {
+          throw new Error('The saved profile response was incomplete.');
+        }
+        await updateCachedResourceStrict(
+          userId,
+          'profile',
+          isFarmerProfile,
+          data,
+          () => data,
+        );
       }
       await removeOfflineOperation(userId, operation.operationId);
       syncedIds.add(operation.operationId);
@@ -592,6 +633,7 @@ async function processQueue(userId: string): Promise<OfflineSyncResult> {
     crops: { synced: 0, pending: 0, failed: 0 },
     activities: { synced: 0, pending: 0, failed: 0 },
     cropProblems: { synced: 0, pending: 0, failed: 0 },
+    profiles: { synced: 0, pending: 0, failed: 0 },
   };
   for (const operation of operations) {
     if (syncedIds.has(operation.operationId)) {
@@ -614,14 +656,9 @@ export function syncPendingOperations(): Promise<OfflineSyncResult> {
   }
 
   const pendingSync = (async () => {
-    const { data, error } = await supabase.auth.getSession();
-    if (error) {
-      throw new Error(`Could not verify your saved session: ${error.message}`);
-    }
-    const userId = data.session?.user.id;
-    if (!userId || !data.session?.access_token) {
-      throw new Error('Please sign in again before syncing saved changes.');
-    }
+    const userId = await getLocalAuthenticatedUserId(
+      'Please sign in again before syncing saved changes.',
+    );
     return processQueue(userId);
   })();
   activeSync = pendingSync;

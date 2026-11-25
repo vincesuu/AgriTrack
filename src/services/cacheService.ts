@@ -19,6 +19,7 @@ type FetchResourceOptions<T> = {
   fetchFresh: () => Promise<unknown>;
   isValidData: (value: unknown) => value is T;
   beforeFetch?: Promise<unknown>;
+  cacheOnly?: boolean;
   onCachedData?: (data: ResourceData<T>) => void | Promise<void>;
   onCacheMiss?: () => void | Promise<void>;
 };
@@ -245,9 +246,19 @@ export async function fetchResourceWithCache<T>({
   beforeFetch,
   onCachedData,
   onCacheMiss,
+  cacheOnly = false,
 }: FetchResourceOptions<T>): Promise<ResourceData<T>> {
   const key = getResourceCacheKey(userId, resource);
   const cached = await readCache(key, isValidData);
+  if (cacheOnly) {
+    if (requestEpoch !== accountEpoch) {
+      throw new Error('The signed-in account changed. Refresh was stopped.');
+    }
+    if (!cached) {
+      throw new Error(`No saved ${resource} are available on this device.`);
+    }
+    return { ...cached, source: 'cache' };
+  }
   if (cached) {
     await onCachedData?.({ ...cached, source: 'cache' });
   } else {

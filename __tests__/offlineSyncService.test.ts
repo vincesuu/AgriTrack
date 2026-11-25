@@ -82,6 +82,8 @@ it('returns one shared sync barrier to concurrent screen loads', async () => {
   const secondSync = syncPendingOperations();
 
   expect(secondSync).toBe(firstSync);
+  // The local persisted-session read precedes the SDK fallback.
+  await new Promise<void>(resolve => setImmediate(resolve));
   expect(supabase.auth.getSession).toHaveBeenCalledTimes(1);
 
   finishSessionRead({

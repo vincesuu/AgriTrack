@@ -46,7 +46,6 @@ import {
 import { syncPendingOperations } from '../services/offlineSyncService';
 import type { Crop, CropStatus, CreateCropInput } from '../types/crop';
 import type { CropWithSyncStatus } from '../services/offlineQueueService';
-import { supabase } from '../services/supabase';
 import type { FarmRecord } from '../types/farm';
 import type { RootTabParamList } from '../navigation/types';
 
@@ -243,44 +242,18 @@ function getDiagnosticError(error: unknown): {
   return { name, message };
 }
 
-async function logCropScreenError(
+function logCropScreenError(
   operationLabel: string,
   error: unknown,
   sources: CropReadSources,
-): Promise<void> {
-  if (!__DEV__) {
-    return;
-  }
-  const diagnosticError = getDiagnosticError(error);
-  try {
-    const { data, error: sessionError } = await supabase.auth.getSession();
+): void {
+  if (__DEV__) {
+    // Error reporting must never wait for auth refresh or a network request.
     console.warn(
       '[CropsScreen diagnostic]',
       JSON.stringify({
         operationLabel,
-        errorName: diagnosticError.name,
-        errorMessage: diagnosticError.message,
-        sessionExists: Boolean(data.session),
-        sessionUserIdExists: Boolean(data.session?.user?.id),
-        accessTokenExists: Boolean(data.session?.access_token),
-        sessionReadError: sessionError
-          ? getDiagnosticError(sessionError)
-          : null,
-        farmReadSource: sources.farms,
-        cropReadSource: sources.crops,
-      }),
-    );
-  } catch (sessionDiagnosticError) {
-    console.warn(
-      '[CropsScreen diagnostic]',
-      JSON.stringify({
-        operationLabel,
-        errorName: diagnosticError.name,
-        errorMessage: diagnosticError.message,
-        sessionExists: 'unavailable',
-        sessionUserIdExists: 'unavailable',
-        accessTokenExists: 'unavailable',
-        sessionDiagnosticError: getDiagnosticError(sessionDiagnosticError),
+        ...getDiagnosticError(error),
         farmReadSource: sources.farms,
         cropReadSource: sources.crops,
       }),
@@ -341,7 +314,7 @@ function CropsScreen() {
           if (loadAttempt !== loadAttemptRef.current) {
             return;
           }
-          await logCropScreenError(
+          logCropScreenError(
             'syncPendingOperations',
             error,
             readSourcesRef.current,
@@ -445,7 +418,7 @@ function CropsScreen() {
       const operationError =
         error instanceof CropScreenOperationError ? error : null;
       const originalError = operationError?.originalError ?? error;
-      await logCropScreenError(
+      logCropScreenError(
         operationError?.operationLabel ?? 'load:refresh',
         originalError,
         readSources,
@@ -525,7 +498,7 @@ function CropsScreen() {
     try {
       input = getValidatedInput(formValues);
     } catch (error) {
-      await logCropScreenError('validation', error, {
+      logCropScreenError('validation', error, {
         ...readSourcesRef.current,
       });
       setFormError(
@@ -586,7 +559,7 @@ function CropsScreen() {
       }
       closeForm();
     } catch (error) {
-      await logCropScreenError(
+      logCropScreenError(
         editingCropId ? 'updateCrop' : 'createCrop',
         error,
         readSourcesRef.current,
@@ -625,7 +598,7 @@ function CropsScreen() {
         setPendingOperations(count => Math.max(0, count - 1));
       }
     } catch (error) {
-      await logCropScreenError('deleteCrop', error, {
+      logCropScreenError('deleteCrop', error, {
         ...readSourcesRef.current,
       });
       setActionError(getErrorMessage(error, 'Could not delete the crop.'));

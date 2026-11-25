@@ -12,12 +12,13 @@ import {
 import { createUuidV4 } from '../utils/uuid';
 import { withStorageLock } from './storageLock';
 import { reconcileParentDeletionCache } from './parentDeletionCache';
+import { isFarmerProfile, type FarmerProfile } from '../types/profile';
 
 export type SyncState = 'pending' | 'syncing' | 'failed';
 export type FarmSyncState = SyncState;
 
 type OperationBase<
-  Entity extends 'farm' | 'crop' | 'activity' | 'cropProblem',
+  Entity extends 'farm' | 'crop' | 'activity' | 'cropProblem' | 'profile',
 > = {
   operationId: string;
   userId: string;
@@ -114,7 +115,13 @@ export type OfflineQueueOperation =
   | FarmQueueOperation
   | CropQueueOperation
   | ActivityQueueOperation
-  | CropProblemQueueOperation;
+  | CropProblemQueueOperation
+  | ProfileUpdateOperation;
+
+export type ProfileUpdateOperation = OperationBase<'profile'> & {
+  operation: 'update';
+  payload: FarmerProfile;
+};
 
 export type FarmWithSyncStatus = FarmRecord & {
   syncStatus?: FarmSyncState;
@@ -155,7 +162,8 @@ function isQueueOperation(
     (operation.entity !== 'farm' &&
       operation.entity !== 'crop' &&
       operation.entity !== 'activity' &&
-      operation.entity !== 'cropProblem') ||
+      operation.entity !== 'cropProblem' &&
+      operation.entity !== 'profile') ||
     typeof operation.operationId !== 'string' ||
     typeof operation.entityId !== 'string' ||
     typeof operation.createdAt !== 'string' ||
@@ -168,6 +176,13 @@ function isQueueOperation(
     return false;
   }
 
+  if (operation.entity === 'profile') {
+    return (
+      operation.operation === 'update' &&
+      operation.entityId === userId &&
+      isFarmerProfile(operation.payload)
+    );
+  }
   if (operation.entity === 'farm') {
     if (operation.operation === 'create' || operation.operation === 'update') {
       return (
@@ -298,7 +313,7 @@ async function writeQueue(
 }
 
 function createOperationBase<
-  Entity extends 'farm' | 'crop' | 'activity' | 'cropProblem',
+  Entity extends 'farm' | 'crop' | 'activity' | 'cropProblem' | 'profile',
 >(userId: string, entity: Entity, entityId: string): OperationBase<Entity> {
   return {
     operationId: createUuidV4(),
@@ -402,6 +417,36 @@ export async function getOfflineQueue(
   userId: string,
 ): Promise<OfflineQueueOperation[]> {
   return readQueue(userId);
+}
+
+export async function getProfileQueue(
+  userId: string,
+): Promise<ProfileUpdateOperation[]> {
+  return (await readQueue(userId)).filter(
+    (operation): operation is ProfileUpdateOperation =>
+      operation.entity === 'profile',
+  );
+}
+
+export function enqueueProfileUpdate(
+  userId: string,
+  profile: FarmerProfile,
+): Promise<void> {
+  return withStorageLock(queueKey(userId), async () => {
+    const operations = await readQueue(userId);
+    const previous = operations.find(
+      operation => operation.entity === 'profile',
+    );
+    await writeQueue(userId, [
+      ...operations.filter(operation => operation.entity !== 'profile'),
+      {
+        ...createOperationBase(userId, 'profile', userId),
+        retryCount: previous?.retryCount ?? 0,
+        operation: 'update',
+        payload: profile,
+      },
+    ]);
+  });
 }
 
 export async function enqueueFarmCreate(
@@ -522,6 +567,7 @@ export async function enqueueFarmDelete(
     const operations = saved.filter(
       operation =>
         operation.entity === 'farm' ||
+        operation.entity === 'profile' ||
         operation.operation === 'delete' ||
         operation.payload.farm_id !== farmId,
     );
