@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
-import { Sprout, Wheat } from 'lucide-react-native';
+import Sprout from 'lucide-react-native/icons/sprout';
+import Wheat from 'lucide-react-native/icons/wheat';
 import { colors, radii } from '../constants/theme';
 
 type FarmIllustrationProps = {

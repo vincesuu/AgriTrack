@@ -1,3 +1,4 @@
+import WeatherAttribution from '../components/WeatherAttribution';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -8,19 +9,17 @@ import {
   Text,
   View,
 } from 'react-native';
-import {
-  Cloud,
-  CloudDrizzle,
-  CloudLightning,
-  CloudRain,
-  CloudSun,
-  Droplets,
-  MapPin,
-  RefreshCw,
-  Sun,
-  Thermometer,
-  Wind,
-} from 'lucide-react-native';
+import Cloud from 'lucide-react-native/icons/cloud';
+import CloudDrizzle from 'lucide-react-native/icons/cloud-drizzle';
+import CloudLightning from 'lucide-react-native/icons/cloud-lightning';
+import CloudRain from 'lucide-react-native/icons/cloud-rain';
+import CloudSun from 'lucide-react-native/icons/cloud-sun';
+import Droplets from 'lucide-react-native/icons/droplets';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import Sun from 'lucide-react-native/icons/sun';
+import Thermometer from 'lucide-react-native/icons/thermometer';
+import Wind from 'lucide-react-native/icons/wind';
 import type { LucideIcon } from 'lucide-react-native';
 import EmptyState from '../components/EmptyState';
 import CachedDataNotice from '../components/CachedDataNotice';
@@ -141,6 +140,7 @@ function WeatherScreen() {
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [showingSavedFarms, setShowingSavedFarms] = useState(false);
   const hasLoadedFarmsRef = useRef(false);
+  const farmLoadAttemptRef = useRef(0);
   const weatherRequestRef = useRef<ActiveWeatherRequest | null>(null);
   const latestWeatherRequestRef = useRef<{
     key: string | null;
@@ -156,7 +156,10 @@ function WeatherScreen() {
     null,
   );
 
-  const loadFarms = useCallback(async (isActive: () => boolean) => {
+  const loadFarms = useCallback(async (isScreenActive: () => boolean) => {
+    const attempt = ++farmLoadAttemptRef.current;
+    const isActive = () =>
+      isScreenActive() && attempt === farmLoadAttemptRef.current;
     setIsLoadingFarms(!hasLoadedFarmsRef.current);
     setFarmLoadError(null);
     setShowingSavedFarms(false);
@@ -208,6 +211,7 @@ function WeatherScreen() {
       loadFarms(() => isActive);
       return () => {
         isActive = false;
+        farmLoadAttemptRef.current += 1;
         setIsFocused(false);
       };
     }, [loadFarms]),
@@ -324,6 +328,10 @@ function WeatherScreen() {
       weatherLocation.coordinates,
       request.controller.signal,
       weatherRequestKey,
+      refreshVersion === 0 ||
+        lastStartedRequest?.refreshVersion === refreshVersion
+        ? 5 * 60_000
+        : 0,
     )
       .then(result => {
         if (
@@ -407,6 +415,7 @@ function WeatherScreen() {
       </View>
       {weatherLocation ? (
         <Pressable
+          cssInterop={false}
           accessibilityRole="button"
           accessibilityLabel="Retry loading weather"
           onPress={() => setRefreshVersion(current => current + 1)}
@@ -511,7 +520,7 @@ function WeatherScreen() {
               {weather ? (
                 <>
                   {weatherErrorPanel}
-                  <View className="relative mt-5 overflow-hidden rounded-[30px] border border-white/20 bg-forest-deep p-5 shadow-xl">
+                  <View style={styles.currentCard}>
                     <View pointerEvents="none" style={styles.heroGlow} />
                     <View pointerEvents="none" style={styles.heroOrb} />
                     <View style={styles.currentTop}>
@@ -530,6 +539,7 @@ function WeatherScreen() {
                         </Text>
                       </View>
                       <Pressable
+                        cssInterop={false}
                         accessibilityRole="button"
                         accessibilityLabel="Refresh weather"
                         accessibilityState={{ disabled: isLoadingWeather }}
@@ -584,7 +594,7 @@ function WeatherScreen() {
                           return (
                             <ConditionIcon
                               color={colors.sageBright}
-                              size={76}
+                              size={68}
                               strokeWidth={1.5}
                             />
                           );
@@ -668,7 +678,7 @@ function WeatherScreen() {
                             day.date,
                           )}`}
                           testID={`weather-forecast-row-${index + 1}`}
-                          className="min-h-[62px] flex-row items-center gap-2 px-3 py-2"
+                          className="min-h-[72px] flex-row items-center gap-3 px-4 py-3"
                           style={[
                             index === 0 && styles.todayForecastRow,
                             index < Math.min(weather.daily.length, 5) - 1 &&
@@ -737,6 +747,7 @@ function WeatherScreen() {
                       ))}
                     </View>
                   </View>
+                  <WeatherAttribution />
                 </>
               ) : null}
             </>
@@ -759,12 +770,12 @@ function WeatherMetric({
   detail: string;
 }) {
   return (
-    <View className="min-h-[92px] w-[48%] flex-grow basis-[43%] flex-row items-center gap-2 rounded-[22px] border border-white/90 bg-white/80 p-3 shadow-sm">
-      <View style={styles.metricIcon}>
+    <View style={styles.metric}>
+      <View style={styles.metricHeading}>
         <Icon color={colors.primary} size={17} strokeWidth={1.8} />
+        <Text style={styles.metricLabel}>{label}</Text>
       </View>
       <View style={styles.metricCopy}>
-        <Text style={styles.metricLabel}>{label}</Text>
         <Text style={styles.metricValue}>{value}</Text>
         <Text style={styles.metricDetail}>{detail}</Text>
       </View>
@@ -853,28 +864,26 @@ const styles = StyleSheet.create({
   heroCondition: {
     marginTop: spacing.xs,
     color: colors.surface,
-    fontSize: 18,
-    fontWeight: '700',
+    fontSize: typography.body,
+    fontWeight: '600',
   },
   heroFeelsLike: {
     marginTop: 4,
     color: 'rgba(255,255,255,0.72)',
-    fontSize: typography.small,
+    fontSize: typography.caption,
   },
   heroWeatherIcon: {
-    width: 94,
-    height: 94,
+    width: 80,
+    height: 80,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.16)',
-    borderRadius: 32,
-    backgroundColor: 'rgba(255,255,255,0.08)',
   },
   heroFooter: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
     marginTop: spacing.md,
     paddingTop: spacing.md,
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -895,29 +904,39 @@ const styles = StyleSheet.create({
   metricGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing.sm,
+    columnGap: spacing.md,
+    rowGap: spacing.lg,
     marginTop: spacing.md,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.xl,
+    backgroundColor: colors.surface,
   },
-  metricIcon: {
-    width: 36,
-    height: 36,
+  metric: {
+    flexGrow: 1,
+    flexBasis: '43%',
+    minWidth: 0,
+    gap: spacing.xs,
+  },
+  metricHeading: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.md,
-    backgroundColor: 'rgba(63,126,82,0.12)',
+    gap: 6,
   },
   metricCopy: {
     flex: 1,
     minWidth: 0,
   },
   metricLabel: {
+    flexShrink: 1,
     color: colors.textMuted,
     fontSize: typography.caption,
   },
   metricValue: {
     marginTop: 2,
     color: colors.forest,
-    fontSize: typography.subtitle,
+    fontSize: 22,
     fontWeight: '700',
   },
   metricDetail: {
@@ -936,21 +955,16 @@ const styles = StyleSheet.create({
   forecastList: {
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.88)',
+    borderColor: colors.border,
     borderRadius: radii.xl,
-    backgroundColor: 'rgba(255,252,247,0.78)',
-    shadowColor: colors.forest,
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.07,
-    shadowRadius: 11,
-    elevation: 2,
+    backgroundColor: colors.surface,
   },
   forecastRowDivider: {
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: 'rgba(40,84,60,0.14)',
   },
   todayForecastRow: {
-    backgroundColor: 'rgba(63,126,82,0.09)',
+    backgroundColor: 'rgba(63,126,82,0.04)',
   },
   todayForecastText: {
     color: colors.forest,
@@ -988,7 +1002,7 @@ const styles = StyleSheet.create({
   farmName: {
     marginTop: spacing.xs,
     color: colors.surface,
-    fontSize: typography.subtitle,
+    fontSize: typography.body,
     fontWeight: '700',
     lineHeight: 24,
   },
@@ -997,13 +1011,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     alignSelf: 'flex-start',
-    marginTop: spacing.sm,
-    paddingHorizontal: spacing.sm,
+    marginTop: spacing.xs,
     paddingVertical: 6,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.78)',
-    borderRadius: radii.pill,
-    backgroundColor: 'rgba(255,252,247,0.62)',
   },
   locationContextText: {
     flex: 1,
@@ -1020,22 +1029,22 @@ const styles = StyleSheet.create({
   },
   heroEyebrow: {
     color: 'rgba(255,255,255,0.72)',
-    fontSize: typography.caption,
+    fontSize: 9,
     fontWeight: '700',
     letterSpacing: 1,
   },
   currentCard: {
-    marginTop: spacing.lg,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.9)',
-    borderRadius: radii.xl,
-    backgroundColor: 'rgba(255,252,247,0.91)',
+    position: 'relative',
+    overflow: 'hidden',
+    marginTop: spacing.md,
+    padding: spacing.xl,
+    borderRadius: 26,
+    backgroundColor: colors.primary,
     shadowColor: colors.forest,
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 2,
   },
   currentTop: {
     position: 'relative',
@@ -1052,7 +1061,6 @@ const styles = StyleSheet.create({
   refreshButton: {
     position: 'relative',
     zIndex: 4,
-    elevation: 4,
     width: 48,
     height: 48,
     alignItems: 'center',
@@ -1063,7 +1071,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(249,247,239,0.96)',
   },
   refreshPressed: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: colors.sageBright,
   },
   currentHeadline: {
     flexDirection: 'row',
@@ -1078,8 +1086,8 @@ const styles = StyleSheet.create({
   },
   currentTemperature: {
     color: colors.surface,
-    fontSize: 58,
-    lineHeight: 64,
+    fontSize: 52,
+    lineHeight: 58,
     fontWeight: '700',
     letterSpacing: -2,
   },
@@ -1100,10 +1108,9 @@ const styles = StyleSheet.create({
     fontSize: typography.caption,
   },
   updatedAt: {
-    marginTop: spacing.md,
+    flexShrink: 1,
     color: 'rgba(255,255,255,0.62)',
-    fontSize: typography.caption,
-    textAlign: 'right',
+    fontSize: 11,
   },
   currentDetails: {
     flexDirection: 'row',

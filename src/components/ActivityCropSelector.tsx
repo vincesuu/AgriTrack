@@ -7,12 +7,13 @@ import {
   Text,
   View,
 } from 'react-native';
-import { ChevronRight } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radii, spacing, typography } from '../constants/theme';
 import type { Crop } from '../types/crop';
 
 type ActivityCropSelectorProps = {
+  disabled?: boolean;
   crops: Crop[];
   selectedCropId: string | null;
   onSelect: (cropId: string | null) => void;
@@ -20,6 +21,7 @@ type ActivityCropSelectorProps = {
 };
 
 function ActivityCropSelector({
+  disabled = false,
   crops,
   selectedCropId,
   onSelect,
@@ -29,6 +31,9 @@ function ActivityCropSelector({
   const selectedCrop = crops.find(crop => crop.id === selectedCropId);
 
   const chooseCrop = (cropId: string | null) => {
+    if (disabled) {
+      return;
+    }
     onSelect(cropId);
     setIsOpen(false);
   };
@@ -36,11 +41,14 @@ function ActivityCropSelector({
   return (
     <>
       <Pressable
+        cssInterop={false}
         accessibilityRole="button"
         accessibilityLabel={`Crop: ${
           selectedCrop?.crop_name ?? 'No crop, general farm activity'
         }`}
         accessibilityHint="Opens crops associated with the selected farm"
+        disabled={disabled}
+        accessibilityState={{ disabled }}
         onPress={() => setIsOpen(true)}
         style={({ pressed }) => [
           styles.trigger,
@@ -58,7 +66,7 @@ function ActivityCropSelector({
       </Pressable>
 
       <Modal
-        visible={isOpen}
+        visible={isOpen && !disabled}
         animationType="slide"
         onRequestClose={() => setIsOpen(false)}
       >
@@ -81,6 +89,7 @@ function ActivityCropSelector({
             contentContainerStyle={styles.list}
             ListHeaderComponent={
               <Pressable
+                cssInterop={false}
                 accessibilityRole="button"
                 accessibilityLabel="No crop, general farm activity"
                 accessibilityState={{ selected: selectedCropId === null }}
@@ -114,6 +123,7 @@ function ActivityCropSelector({
 
               return (
                 <Pressable
+                  cssInterop={false}
                   accessibilityRole="button"
                   accessibilityLabel={item.crop_name}
                   accessibilityState={{ selected: isSelected }}

@@ -1,5 +1,5 @@
+import PhotoBackground from './PhotoBackground';
 import {
-  ImageBackground,
   StyleSheet,
   View,
   type ImageSourcePropType,
@@ -23,7 +23,7 @@ function AgriculturalThumbnail({
   iconSize = 18,
 }: AgriculturalThumbnailProps) {
   return (
-    <ImageBackground
+    <PhotoBackground
       accessible={false}
       source={source}
       resizeMode="cover"
@@ -34,7 +34,7 @@ function AgriculturalThumbnail({
       <View pointerEvents="none" style={styles.iconBadge}>
         <Icon color={colors.forest} size={iconSize} strokeWidth={2} />
       </View>
-    </ImageBackground>
+    </PhotoBackground>
   );
 }
 

@@ -1,6 +1,6 @@
+import PhotoBackground from './PhotoBackground';
 import type { PropsWithChildren } from 'react';
 import {
-  ImageBackground,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -10,7 +10,8 @@ import {
   View,
   type ImageSourcePropType,
 } from 'react-native';
-import { ChevronLeft, Sprout } from 'lucide-react-native';
+import ChevronLeft from 'lucide-react-native/icons/chevron-left';
+import Sprout from 'lucide-react-native/icons/sprout';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radii, spacing, typography } from '../constants/theme';
 
@@ -23,6 +24,7 @@ type AuthScreenLayoutProps = PropsWithChildren<{
   onBackToEntry: () => void;
   backgroundSource: ImageSourcePropType;
   hideFooter?: boolean;
+  busy?: boolean;
 }>;
 
 function AuthScreenLayout({
@@ -34,10 +36,11 @@ function AuthScreenLayout({
   onBackToEntry,
   backgroundSource,
   hideFooter = false,
+  busy = false,
   children,
 }: AuthScreenLayoutProps) {
   return (
-    <ImageBackground
+    <PhotoBackground
       source={backgroundSource}
       resizeMode="cover"
       style={styles.background}
@@ -71,6 +74,8 @@ function AuthScreenLayout({
                 accessibilityRole="button"
                 accessibilityLabel="Back to sign in options"
                 onPress={onBackToEntry}
+                disabled={busy}
+                accessibilityState={{ disabled: busy }}
                 hitSlop={8}
                 className="h-11 w-11 items-center justify-center rounded-full border border-white/70 bg-cream/85"
                 style={[
@@ -118,10 +123,12 @@ function AuthScreenLayout({
                         accessibilityRole="button"
                         accessibilityLabel={actionLabel}
                         onPress={onAction}
+                        disabled={busy}
+                        accessibilityState={{ disabled: busy }}
                         hitSlop={8}
                         className="min-h-11 justify-center px-1"
                       >
-                        <Text                         className="text-sm font-extrabold text-sage-bright underline">
+                        <Text className="text-sm font-extrabold text-sage-bright underline">
                           {actionLabel}
                         </Text>
                       </Pressable>
@@ -136,7 +143,7 @@ function AuthScreenLayout({
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
-    </ImageBackground>
+    </PhotoBackground>
   );
 }
 
@@ -175,7 +182,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   loginPage: {
-    paddingTop: 54,
+    paddingTop: 78,
   },
   registerPage: {
     paddingTop: 52,
@@ -193,7 +200,7 @@ const styles = StyleSheet.create({
   },
   loginBackButton: {
     position: 'absolute',
-    top: -50,
+    top: 0,
     left: 0,
   },
   card: {

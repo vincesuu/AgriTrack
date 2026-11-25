@@ -1,14 +1,13 @@
+import { getResourceRequestEpoch } from './cacheService';
 import { supabase } from './supabase';
-import {
-  fetchResourceWithCache,
-  updateCachedResource,
-} from './cacheService';
+import { fetchResourceWithCache, updateCachedResource } from './cacheService';
 import {
   createLocalCrop,
   enqueueCropCreate,
   enqueueCropDelete,
   enqueueCropUpdate,
   getCropQueue,
+  getOfflineQueue,
   getFarmQueue,
   mergeCropQueue,
   removeCropOperationsForEntity,
@@ -68,7 +67,7 @@ async function saveCropCache(
   userId: string,
   update: (crops: Crop[]) => Crop[],
 ): Promise<void> {
-  await updateCachedResource(userId, CROP_RESOURCE, isCropArray, update);
+  await updateCachedResource(userId, CROP_RESOURCE, isCropArray, update, []);
 }
 
 async function hasPendingFarmCreate(
@@ -98,7 +97,9 @@ async function ensureFarmAvailableOffline(
       'This farm is not available on this device, so the crop could not be saved offline.',
     );
   }
-  if (!farms.data.some(farm => farm.id === farmId && farm.owner_id === userId)) {
+  if (
+    !farms.data.some(farm => farm.id === farmId && farm.owner_id === userId)
+  ) {
     throw new Error(
       'This farm is not available on this device, so the crop could not be saved offline.',
     );
@@ -108,14 +109,17 @@ async function ensureFarmAvailableOffline(
 export async function getCrops(
   options: CropReadOptions = {},
 ): Promise<CropReadResult> {
+  const requestEpoch = getResourceRequestEpoch();
   const userId = await getLocalAuthenticatedUserId();
   const operationsPromise = getCropQueue(userId);
-  let remoteResult: Awaited<ReturnType<typeof fetchResourceWithCache<Crop[]>>> | null =
-    null;
+  let remoteResult: Awaited<
+    ReturnType<typeof fetchResourceWithCache<Crop[]>>
+  > | null = null;
   let readError: unknown;
 
   try {
     remoteResult = await fetchResourceWithCache({
+      requestEpoch,
       userId,
       resource: CROP_RESOURCE,
       isValidData: isCropArray,
@@ -123,7 +127,11 @@ export async function getCrops(
       onCachedData: async cached => {
         const operations = await operationsPromise;
         await options.onCachedData?.({
-          data: mergeCropQueue(cached.data, operations),
+          data: mergeCropQueue(
+            cached.data,
+            operations,
+            await getOfflineQueue(userId),
+          ),
           source: 'cache',
           cachedAt: cached.cachedAt,
           pendingOperations: operations.length,
@@ -133,7 +141,11 @@ export async function getCrops(
       },
       onCacheMiss: async () => {
         const operations = await operationsPromise;
-        const data = mergeCropQueue([], operations);
+        const data = mergeCropQueue(
+          [],
+          operations,
+          await getOfflineQueue(userId),
+        );
         if (data.length > 0) {
           await options.onCachedData?.({
             data,
@@ -160,25 +172,28 @@ export async function getCrops(
     readError = error;
   }
 
-  const operations = options.beforeNetwork
-    ? await getCropQueue(userId)
-    : await operationsPromise;
+  const operations = await getCropQueue(userId);
   if (!remoteResult) {
     if (operations.length === 0) {
       throw readError;
     }
     return {
-      data: mergeCropQueue([], operations),
+      data: mergeCropQueue([], operations, await getOfflineQueue(userId)),
       source: 'cache',
       cachedAt: null,
       pendingOperations: operations.length,
-      failedOperations: operations.filter(item => item.state === 'failed').length,
+      failedOperations: operations.filter(item => item.state === 'failed')
+        .length,
     };
   }
 
   return {
     ...remoteResult,
-    data: mergeCropQueue(remoteResult.data, operations),
+    data: mergeCropQueue(
+      remoteResult.data,
+      operations,
+      await getOfflineQueue(userId),
+    ),
     pendingOperations: operations.length,
     failedOperations: operations.filter(item => item.state === 'failed').length,
   };
@@ -220,7 +235,9 @@ export async function createCrop(
       if (isNetworkFailure(error)) {
         throw error;
       }
-      throw new Error('Could not save the crop. Check the details and try again.');
+      throw new Error(
+        'Could not save the crop. Check the details and try again.',
+      );
     }
     const crop = data as Crop;
     await saveCropCache(userId, crops => [
@@ -232,11 +249,13 @@ export async function createCrop(
     if (!isNetworkFailure(error)) {
       throw error instanceof Error
         ? error
-        : new Error('Could not save the crop. Check the details and try again.');
+        : new Error(
+            'Could not save the crop. Check the details and try again.',
+          );
     }
     await ensureFarmAvailableOffline(userId, input.farm_id);
     try {
-      await enqueueCropCreate(userId, localCrop);
+      await enqueueCropCreate(userId, localCrop, true);
       await saveCropCache(userId, crops => [
         localCrop,
         ...crops.filter(existing => existing.id !== localCrop.id),
@@ -272,15 +291,22 @@ export async function updateCrop(
   delete updatedCrop.syncStatus;
 
   const existingOperations = await getCropQueue(userId);
-  const farmCreatePending = await hasPendingFarmCreate(
-    userId,
-    input.farm_id,
-  );
+  if (
+    existingOperations.some(
+      operation =>
+        operation.entityId === id && operation.operation === 'delete',
+    )
+  ) {
+    throw new Error(
+      'This record has a pending deletion. Sync before editing it.',
+    );
+  }
+  const farmCreatePending = await hasPendingFarmCreate(userId, input.farm_id);
   if (
     farmCreatePending ||
     existingOperations.some(
       operation =>
-        operation.entityId === id && operation.operation === 'create',
+        operation.entityId === id && operation.operation !== 'delete',
     )
   ) {
     await enqueueCropUpdate(userId, updatedCrop);
@@ -288,7 +314,10 @@ export async function updateCrop(
       updatedCrop,
       ...crops.filter(crop => crop.id !== updatedCrop.id),
     ]);
-    return { crop: { ...updatedCrop, syncStatus: 'pending' }, source: 'offline' };
+    return {
+      crop: { ...updatedCrop, syncStatus: 'pending' },
+      source: 'offline',
+    };
   }
 
   try {
@@ -303,7 +332,9 @@ export async function updateCrop(
       if (isNetworkFailure(error)) {
         throw error;
       }
-      throw new Error('Could not update the crop. Check the details and try again.');
+      throw new Error(
+        'Could not update the crop. Check the details and try again.',
+      );
     }
     const crop = data as Crop;
     await Promise.all([
@@ -318,7 +349,9 @@ export async function updateCrop(
     if (!isNetworkFailure(error)) {
       throw error instanceof Error
         ? error
-        : new Error('Could not update the crop. Check the details and try again.');
+        : new Error(
+            'Could not update the crop. Check the details and try again.',
+          );
     }
     await ensureFarmAvailableOffline(userId, input.farm_id);
     try {
@@ -333,21 +366,23 @@ export async function updateCrop(
         { cause: queueError },
       );
     }
-    return { crop: { ...updatedCrop, syncStatus: 'pending' }, source: 'offline' };
+    return {
+      crop: { ...updatedCrop, syncStatus: 'pending' },
+      source: 'offline',
+    };
   }
 }
 
 export async function deleteCrop(id: string): Promise<CropDeleteResult> {
   const userId = await getLocalAuthenticatedUserId();
   if (
-    (await getCropQueue(userId)).some(
-      operation =>
-        operation.entityId === id && operation.operation === 'create',
-    )
+    (await getCropQueue(userId)).some(operation => operation.entityId === id)
   ) {
-    await enqueueCropDelete(userId, id);
+    const outcome = await enqueueCropDelete(userId, id);
     await saveCropCache(userId, crops => crops.filter(crop => crop.id !== id));
-    return { source: 'cancelled-create' };
+    return {
+      source: outcome === 'cancelled-create' ? 'cancelled-create' : 'offline',
+    };
   }
 
   try {
@@ -363,6 +398,7 @@ export async function deleteCrop(id: string): Promise<CropDeleteResult> {
       }
       throw new Error('Could not delete the crop. Please try again.');
     }
+    await enqueueCropDelete(userId, id, true);
     await Promise.all([
       removeCropOperationsForEntity(userId, id),
       saveCropCache(userId, crops => crops.filter(crop => crop.id !== id)),
@@ -376,7 +412,9 @@ export async function deleteCrop(id: string): Promise<CropDeleteResult> {
     }
     try {
       await enqueueCropDelete(userId, id);
-      await saveCropCache(userId, crops => crops.filter(crop => crop.id !== id));
+      await saveCropCache(userId, crops =>
+        crops.filter(crop => crop.id !== id),
+      );
     } catch (queueError) {
       throw new Error(
         'The connection is unavailable and this crop deletion could not be saved on this device. Please try again.',

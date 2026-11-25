@@ -34,8 +34,11 @@ const WEATHER_RETRY_DELAY_MS = 500;
 
 type InFlightWeatherRequest = {
   promise: Promise<FarmWeather>;
-  signal?: AbortSignal;
+  controller: AbortController;
+  subscribers: number;
 };
+
+const recentWeather = new Map<string, { data: FarmWeather; savedAt: number }>();
 
 const inFlightWeatherRequests = new Map<string, InFlightWeatherRequest>();
 
@@ -51,10 +54,7 @@ function getNumber(record: UnknownRecord, key: string): number {
   return value;
 }
 
-function getNumberArray(
-  record: UnknownRecord,
-  key: string,
-): number[] {
+function getNumberArray(record: UnknownRecord, key: string): number[] {
   const value = record[key];
   if (!Array.isArray(value)) {
     throw new Error(`Weather response field "${key}" is missing or invalid.`);
@@ -131,11 +131,7 @@ export function getPhilippineDateString(date = new Date()): string {
 }
 
 function parseWeatherResponse(value: unknown): FarmWeather {
-  if (
-    !isRecord(value) ||
-    !isRecord(value.current) ||
-    !isRecord(value.daily)
-  ) {
+  if (!isRecord(value) || !isRecord(value.current) || !isRecord(value.daily)) {
     throw new Error('Weather response is missing current or daily data.');
   }
 
@@ -185,41 +181,45 @@ function parseWeatherResponse(value: unknown): FarmWeather {
     throw new Error('Weather response contains incomplete forecast arrays.');
   }
 
-  const dailyForecast: DailyForecast[] = dates.slice(0, 5).map((date, index) => {
-    const weatherCode = weatherCodes[index];
-    const maximumTemperature = maximumTemperatures[index];
-    const minimumTemperature = minimumTemperatures[index];
-    const maximumWindSpeed = maximumWindSpeeds[index];
-    const precipitationSum = precipitationSums[index];
-    const precipitationProbabilityMaximum = precipitationProbabilities[index];
-    const sunrise = sunrises[index];
-    const sunset = sunsets[index];
-    if (
-      weatherCode === undefined ||
-      maximumTemperature === undefined ||
-      minimumTemperature === undefined ||
-      maximumWindSpeed === undefined ||
-      precipitationSum === undefined ||
-      precipitationProbabilityMaximum === undefined ||
-      sunrise === undefined ||
-      sunset === undefined
-    ) {
-      throw new Error(
-        `Weather response contains invalid forecast data at day ${index + 1}.`,
-      );
-    }
-    return {
-      date,
-      sunrise,
-      sunset,
-      weatherCode,
-      maximumTemperature,
-      minimumTemperature,
-      maximumWindSpeed,
-      precipitationSum,
-      precipitationProbabilityMaximum,
-    };
-  });
+  const dailyForecast: DailyForecast[] = dates
+    .slice(0, 5)
+    .map((date, index) => {
+      const weatherCode = weatherCodes[index];
+      const maximumTemperature = maximumTemperatures[index];
+      const minimumTemperature = minimumTemperatures[index];
+      const maximumWindSpeed = maximumWindSpeeds[index];
+      const precipitationSum = precipitationSums[index];
+      const precipitationProbabilityMaximum = precipitationProbabilities[index];
+      const sunrise = sunrises[index];
+      const sunset = sunsets[index];
+      if (
+        weatherCode === undefined ||
+        maximumTemperature === undefined ||
+        minimumTemperature === undefined ||
+        maximumWindSpeed === undefined ||
+        precipitationSum === undefined ||
+        precipitationProbabilityMaximum === undefined ||
+        sunrise === undefined ||
+        sunset === undefined
+      ) {
+        throw new Error(
+          `Weather response contains invalid forecast data at day ${
+            index + 1
+          }.`,
+        );
+      }
+      return {
+        date,
+        sunrise,
+        sunset,
+        weatherCode,
+        maximumTemperature,
+        minimumTemperature,
+        maximumWindSpeed,
+        precipitationSum,
+        precipitationProbabilityMaximum,
+      };
+    });
 
   return { current: currentWeather, daily: dailyForecast };
 }
@@ -303,9 +303,29 @@ async function fetchFarmWeather(
       controller.abort();
     }, WEATHER_REQUEST_TIMEOUT_MS);
 
-    let response: Response;
     try {
-      response = await fetch(url, { signal: controller.signal });
+      const response = await fetch(url, { signal: controller.signal });
+      if (!response.ok) {
+        throw new Error(
+          `Weather service returned HTTP ${response.status}${
+            response.statusText ? ` ${response.statusText}` : ''
+          }.`,
+        );
+      }
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch (error) {
+        if (controller.signal.aborted) {
+          throw error;
+        }
+        throw new Error(
+          `Weather response JSON could not be parsed${
+            error instanceof Error ? `: ${error.message}` : ''
+          }.`,
+        );
+      }
+      return parseWeatherResponse(payload);
     } catch (error) {
       if (signal?.aborted) {
         throw error;
@@ -322,7 +342,9 @@ async function fetchFarmWeather(
       }
       if (error instanceof TypeError) {
         throw new Error(
-          `Network request failed${error.message ? `: ${error.message}` : ''}. Check your internet connection and try again.`,
+          `Network request failed${
+            error.message ? `: ${error.message}` : ''
+          }. Check your internet connection and try again.`,
         );
       }
       throw error;
@@ -330,51 +352,101 @@ async function fetchFarmWeather(
       clearTimeout(timeout);
       signal?.removeEventListener('abort', abortFromCaller);
     }
-
-    if (!response.ok) {
-      throw new Error(
-        `Weather service returned HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''}.`,
-      );
-    }
-
-    let payload: unknown;
-    try {
-      payload = await response.json();
-    } catch (error) {
-      throw new Error(
-        `Weather response JSON could not be parsed${error instanceof Error ? `: ${error.message}` : ''}.`,
-      );
-    }
-
-    return parseWeatherResponse(payload);
   }
 
   throw new Error('Weather request failed after one retry.');
+}
+
+// Each consumer owns its cancellation; leaving Home must not cancel Weather.
+function subscribeToWeather(
+  request: InFlightWeatherRequest,
+  signal?: AbortSignal,
+): Promise<FarmWeather> {
+  request.subscribers += 1;
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const cleanup = () => {
+      settled = true;
+      signal?.removeEventListener('abort', handleAbort);
+      request.subscribers -= 1;
+    };
+    const handleAbort = () => {
+      if (settled) {
+        return;
+      }
+      cleanup();
+      reject(createAbortError());
+      if (request.subscribers === 0) {
+        request.controller.abort();
+      }
+    };
+    signal?.addEventListener('abort', handleAbort, { once: true });
+    request.promise.then(
+      data => {
+        if (!settled) {
+          cleanup();
+          resolve(data);
+        }
+      },
+      error => {
+        if (!settled) {
+          cleanup();
+          reject(error);
+        }
+      },
+    );
+    if (signal?.aborted) {
+      handleAbort();
+    }
+  });
 }
 
 export function getFarmWeather(
   coordinates: Coordinates,
   signal?: AbortSignal,
   requestKey = `${coordinates.latitude}|${coordinates.longitude}`,
+  maxAgeMs = 0,
 ): Promise<FarmWeather> {
   if (!isValidCoordinate(coordinates)) {
     return Promise.reject(
       new Error('A valid farm location is required to load weather.'),
     );
   }
-
-  const existing = inFlightWeatherRequests.get(requestKey);
-  if (existing && !existing.signal?.aborted) {
-    return existing.promise;
+  if (signal?.aborted) {
+    return Promise.reject(createAbortError());
   }
 
-  const promise = fetchFarmWeather(coordinates, signal).finally(
-    () => {
-      if (inFlightWeatherRequests.get(requestKey)?.promise === promise) {
-        inFlightWeatherRequests.delete(requestKey);
-      }
-    },
-  );
-  inFlightWeatherRequests.set(requestKey, { promise, signal });
-  return promise;
+  // Coordinates also protect against accidental reuse of a caller's label.
+  const key = `${requestKey}|${coordinates.latitude}|${coordinates.longitude}`;
+  const cached = recentWeather.get(key);
+  if (
+    cached &&
+    Date.now() - cached.savedAt < maxAgeMs &&
+    cached.data.daily[0]?.date === getPhilippineDateString()
+  ) {
+    return Promise.resolve(cached.data);
+  }
+  let request = inFlightWeatherRequests.get(key);
+  if (!request || request.controller.signal.aborted) {
+    const controller = new AbortController();
+    const promise = fetchFarmWeather(coordinates, controller.signal)
+      .then(data => {
+        if (!controller.signal.aborted) {
+          recentWeather.delete(key);
+          recentWeather.set(key, { data, savedAt: Date.now() });
+          if (recentWeather.size > 12) {
+            recentWeather.delete(recentWeather.keys().next().value!);
+          }
+        }
+        return data;
+      })
+      .finally(() => {
+        if (inFlightWeatherRequests.get(key)?.promise === promise) {
+          inFlightWeatherRequests.delete(key);
+        }
+      });
+    request = { promise, controller, subscribers: 0 };
+    inFlightWeatherRequests.set(key, request);
+  }
+  return subscribeToWeather(request, signal);
 }

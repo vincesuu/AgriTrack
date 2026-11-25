@@ -1,5 +1,8 @@
 import { Text, View } from 'react-native';
-import { LandPlot, MapPin, Sprout, Tractor } from 'lucide-react-native';
+import LandPlot from 'lucide-react-native/icons/land-plot';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Sprout from 'lucide-react-native/icons/sprout';
+import Tractor from 'lucide-react-native/icons/tractor';
 import { colors } from '../constants/theme';
 import type { Crop } from '../types/crop';
 import type { FarmRecord } from '../types/farm';

@@ -1,7 +1,9 @@
 import React from 'react';
+import { FlatList } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import CropsScreen from '../src/screens/CropsScreen';
+import TypeThumbnail from '../src/components/TypeThumbnail';
 import { syncPendingOperations } from '../src/services/offlineSyncService';
 import { supabase } from '../src/services/supabase';
 import type { Crop } from '../src/types/crop';
@@ -69,6 +71,48 @@ function createOfflineQuery() {
   query.order.mockRejectedValue(new TypeError('Network request failed'));
   return query;
 }
+
+it('keeps a large cached crop collection virtualized', async () => {
+  await AsyncStorage.clear();
+  await AsyncStorage.setItem(
+    'agritrack:user-a:farms',
+    JSON.stringify({
+      data: [farm],
+      cachedAt: '2026-10-01T00:00:00.000Z',
+    }),
+  );
+  const crops = Array.from({ length: 100 }, (_, index) => ({
+    ...crop,
+    id: `crop-${index}`,
+    crop_name: `Rice ${index}`,
+  }));
+  await AsyncStorage.setItem(
+    'agritrack:user-a:crops',
+    JSON.stringify({
+      data: crops,
+      cachedAt: '2026-10-01T00:00:00.000Z',
+    }),
+  );
+  jest.mocked(supabase.auth.getSession).mockResolvedValue({
+    data: {
+      session: { user: { id: 'user-a' }, access_token: 'session-access-token' },
+    },
+    error: null,
+  } as never);
+  jest.mocked(supabase.from).mockReturnValue(createOfflineQuery() as never);
+  let renderer!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = ReactTestRenderer.create(<CropsScreen />);
+  });
+  try {
+    expect(renderer.root.findByType(FlatList).props.data).toHaveLength(100);
+    const mounted = renderer.root.findAllByType(TypeThumbnail).length;
+    expect(mounted).toBeGreaterThan(0);
+    expect(mounted).toBeLessThanOrEqual(6);
+  } finally {
+    await act(async () => renderer.unmount());
+  }
+});
 
 it('loads cached farms and crops without a false sign-in error during simultaneous offline initialization', async () => {
   await AsyncStorage.clear();

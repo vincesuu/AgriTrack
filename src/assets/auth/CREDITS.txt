@@ -13,4 +13,247 @@ License URL: https://creativecommons.org/licenses/by-sa/4.0/
 3. Rice fields of Bohol 2017 b
    https://commons.wikimedia.org/wiki/File:Rice_fields_of_Bohol_2017_b.jpg
 
-The app uses locally bundled 1080 x 720 thumbnails from the source photographs.
+The app uses locally bundled 1280 x 853 backgrounds from the source photographs.
+
+Additional agricultural thumbnails
+
+The app includes locally bundled 500px Wikimedia Commons thumbnails.
+Unless noted below, each file is used under the stated license.
+
+Public domain:
+- corn-field.jpg: Field, corn, Liechtenstein, Mountains, Alps, Vaduz, sky, clouds, landscape
+  https://commons.wikimedia.org/wiki/File:Field,_corn,_Liechtenstein,_Mountains,_Alps,_Vaduz,_sky,_clouds,_landscape.jpg
+- banana-plantation.jpg: Cuba - View of a banana plantation 01
+  https://commons.wikimedia.org/wiki/File:Cuba_-_View_of_a_banana_plantation_01.jpg
+
+Creative Commons Attribution 3.0:
+- coconut-trees.jpg: Coconut Tree.JPG
+  Photographer: Anoopan
+  https://commons.wikimedia.org/wiki/File:Coconut_Tree.JPG
+  https://creativecommons.org/licenses/by/3.0/
+
+Creative Commons Attribution 4.0:
+- planting-rice.jpg: A female farmer is planting rice seedlings
+  Photographer: Hariyono Suwardi
+  https://commons.wikimedia.org/wiki/File:A_female_farmer_is_planting_rice_seedlings.jpg
+- harvesting-rice.jpg: Farmer at harvest
+  Photographer: Photobyamin
+  https://commons.wikimedia.org/wiki/File:Farmer_at_harvest.jpg
+- crop-disease.jpg: Leaf curl on peach
+  Photographer: Freshclover
+  https://commons.wikimedia.org/wiki/File:Leaf_curl_on_peach.jpg
+  https://creativecommons.org/licenses/by/4.0/
+
+Creative Commons Attribution-ShareAlike 4.0:
+- land-preparation.jpg: Farmer ploughing rice field in Yangshuo, China
+  Photographer: Jan Kranendonk
+  https://commons.wikimedia.org/wiki/File:Farmer_ploughing_rice_field_in_Yangshuo,_China.jpg
+- watering-plants.jpg: Farmer handling a water pump
+  Photographer: Mijesty
+  https://commons.wikimedia.org/wiki/File:Farmer_handling_a_water_pump.jpg
+- crop-weeds.jpg: Weedings
+  Photographer: Lituleni
+  https://commons.wikimedia.org/wiki/File:Weedings.jpg
+  https://creativecommons.org/licenses/by-sa/4.0/
+
+Creative Commons Attribution-ShareAlike 2.0:
+- fertilizer.jpg: Fertilizer application, Colmworth
+  Photographer: Michael Trolove
+  https://commons.wikimedia.org/wiki/File:Fertilizer_application,_Colmworth_-_geograph.org.uk_-_1285534.jpg
+  https://creativecommons.org/licenses/by-sa/2.0/
+
+Creative Commons Attribution 3.0:
+- crop-pests.jpg: Black vine weevil (Otiorhynchus sulcatus)
+  Photographer: Marek Slusarczyk (Tupungato)
+  https://commons.wikimedia.org/wiki/File:033_Black_vine_weevil_(Otiorhynchus_sulcatus)_-_grub_or_larva,_garden_pest_Dickmaulrüssler.jpg
+  https://creativecommons.org/licenses/by/3.0/
+
+Production thumbnails: the three auth-*-thumb.jpg files in ../agricultural/
+are 384 x 256 JPEG derivatives of the credited Bohol photos above.
+The full-size auth backgrounds are preserved.
+
+Crop-specific photographs (2026 catalog update)
+
+Locally bundled Wikimedia Commons JPEG thumbnails, approximately 330px wide.
+Thumbnails are resized versions of the original photographs. Original file
+links, photographers, and licenses are recorded below.
+
+- crop-mango.jpg: Mango On Tree.jpg
+  Photographer/source: safaritravelplus
+  License: CC0
+  http://creativecommons.org/publicdomain/zero/1.0/deed.en
+  https://commons.wikimedia.org/wiki/File:Mango_On_Tree.jpg
+
+- crop-tomato.jpg: Tomato je.jpg
+  Photographer/source: Softeis
+  License: CC BY-SA 3.0
+  http://creativecommons.org/licenses/by-sa/3.0/
+  https://commons.wikimedia.org/wiki/File:Tomato_je.jpg
+
+- crop-chili.jpg: Madame Jeanette and other chillies.jpg
+  Photographer/source: Takeaway
+  License: CC BY-SA 4.0
+  https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:Madame_Jeanette_and_other_chillies.jpg
+
+- crop-vegetables.jpg: Vegetables.jpg
+  Photographer/source: Photo by Scott Bauer. Image Number K7246-9.
+  License: Public domain
+  https://creativecommons.org/publicdomain/mark/1.0/
+  https://commons.wikimedia.org/wiki/File:Vegetables.jpg
+
+- crop-root-crops.jpg: Root vegetables, 2007.jpg
+  Photographer/source: Beatrice Murch
+  License: CC BY-SA 2.0
+  https://creativecommons.org/licenses/by-sa/2.0
+  https://commons.wikimedia.org/wiki/File:Root_vegetables,_2007.jpg
+
+- crop-papaya.jpg: Papaya fruits in India.jpg
+  Photographer/source: Davinder singh01
+  License: CC BY-SA 4.0
+  https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:Papaya_fruits_in_India.jpg
+
+- crop-guava.jpg: Guava pink fruit.jpg
+  Photographer/source: Ivar Leidus
+  License: CC BY-SA 4.0
+  https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:Guava_pink_fruit.jpg
+
+- crop-pineapple.jpg: കൈതച്ചക്ക.jpg
+  Photographer/source: Suniltg at Malayalam Wikipedia
+  License: CC BY 3.0
+  https://creativecommons.org/licenses/by/3.0
+  https://commons.wikimedia.org/wiki/File:%E0%B4%95%E0%B5%88%E0%B4%A4%E0%B4%9A%E0%B5%8D%E0%B4%9A%E0%B4%95%E0%B5%8D%E0%B4%95.jpg
+
+- crop-oats.jpg: AvenaSativa3.jpg
+  Photographer/source: Christian Fischer
+  License: CC BY-SA 4.0
+  https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:AvenaSativa3.jpg
+
+- crop-sorghum.jpg: Sorghum bicolor03.jpg
+  Photographer/source: No machine-readable author provided. Pethan assumed (based on copyright claims).
+  License: CC BY-SA 3.0
+  http://creativecommons.org/licenses/by-sa/3.0/
+  https://commons.wikimedia.org/wiki/File:Sorghum_bicolor03.jpg
+
+- crop-wheat.jpg: Vehnäpelto 6.jpg
+  Photographer/source: kallerna
+  License: CC BY-SA 4.0
+  https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:Vehn%C3%A4pelto_6.jpg
+
+- crop-eggplant.jpg: Solanum melongena 24 08 2012 (1).JPG
+  Photographer/source: Joydeep
+  License: CC BY-SA 3.0
+  https://creativecommons.org/licenses/by-sa/3.0
+  https://commons.wikimedia.org/wiki/File:Solanum_melongena_24_08_2012_(1).JPG
+
+- crop-okra.jpg: Hong Kong Okra Aug 25 2012.JPG
+  Photographer/source: Earth100
+  License: CC BY-SA 3.0
+  https://creativecommons.org/licenses/by-sa/3.0
+  https://commons.wikimedia.org/wiki/File:Hong_Kong_Okra_Aug_25_2012.JPG
+
+- crop-squash.jpg: Squashes at Kew Gardens IncrEdibles 2013.jpg
+  Photographer/source: Chiswick Chap
+  License: CC BY-SA 4.0
+  https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:Squashes_at_Kew_Gardens_IncrEdibles_2013.jpg
+
+- crop-beans.jpg: String beans.jpg
+  Photographer/source: Renee Comet (Photographer)
+  License: Public domain
+  https://creativecommons.org/publicdomain/mark/1.0/
+  https://commons.wikimedia.org/wiki/File:String_beans.jpg
+
+- crop-cassava.jpg: Cassava Plant.jpg
+  Photographer/source: CyberTroopers
+  License: CC BY-SA 4.0
+  https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:Cassava_Plant.jpg
+
+- crop-sweet-potato.jpg: Ipomoea batatas 006.JPG
+  Photographer/source: Llez
+  License: CC BY-SA 3.0
+  https://creativecommons.org/licenses/by-sa/3.0
+  https://commons.wikimedia.org/wiki/File:Ipomoea_batatas_006.JPG
+
+- crop-taro.jpg: Songe-Réunion.JPG
+  Photographer/source: No machine-readable author provided. Thierry Caro assumed (based on copyright claims).
+  License: CC BY-SA 2.5
+  https://creativecommons.org/licenses/by-sa/2.5
+  https://commons.wikimedia.org/wiki/File:Songe-R%C3%A9union.JPG
+
+- crop-potato.jpg: Patates.jpg
+  Photographer/source: Scott Bauer, USDA ARS
+  License: Public domain
+  https://creativecommons.org/publicdomain/mark/1.0/
+  https://commons.wikimedia.org/wiki/File:Patates.jpg
+
+- crop-carrot.jpg: Vegetable-Carrot-Bundle-wStalks.jpg
+  Photographer/source: Evan-Amos
+  License: Public domain
+  https://creativecommons.org/publicdomain/mark/1.0/
+  https://commons.wikimedia.org/wiki/File:Vegetable-Carrot-Bundle-wStalks.jpg
+
+- crop-cabbage.jpg: Cabbage.jpg
+  Photographer/source: Bill Tarpenning
+  License: Public domain
+  https://creativecommons.org/publicdomain/mark/1.0/
+  https://commons.wikimedia.org/wiki/File:Cabbage.jpg
+
+- crop-onion.jpg: Mixed onions.jpg
+  Photographer/source: Colin
+  License: CC BY-SA 3.0
+  https://creativecommons.org/licenses/by-sa/3.0
+  https://commons.wikimedia.org/wiki/File:Mixed_onions.jpg
+
+- crop-garlic.jpg: Garlic.jpg
+  Photographer/source: Donovan Govan.
+  License: CC BY-SA 3.0
+  http://creativecommons.org/licenses/by-sa/3.0/
+  https://commons.wikimedia.org/wiki/File:Garlic.jpg
+
+- crop-peanut.jpg: Peanuts.jpg
+  Photographer/source: USDA Photo by: Alice Welch
+  License: Public domain
+  https://creativecommons.org/publicdomain/mark/1.0/
+  https://commons.wikimedia.org/wiki/File:Peanuts.jpg
+
+- crop-mung-bean.jpg: Mung beans (Vigna radiata).jpg
+  Photographer/source: Ivar Leidus
+  License: CC BY-SA 4.0
+  https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:Mung_beans_(Vigna_radiata).jpg
+
+- crop-coffee.jpg: Coffee berries.jpg
+  Photographer/source: Cornellier
+  License: CC BY-SA 4.0
+  https://creativecommons.org/licenses/by-sa/4.0
+  https://commons.wikimedia.org/wiki/File:Coffee_berries.jpg
+
+- crop-cacao.jpg: Cocoa Pods.JPG
+  Photographer/source: Photo by Medicaster .
+  License: Public domain
+  https://creativecommons.org/publicdomain/mark/1.0/
+  https://commons.wikimedia.org/wiki/File:Cocoa_Pods.JPG
+
+- crop-sugarcane.jpg: Sugarcane.jpg
+  Photographer/source: Chepetoño
+  License: CC BY-SA 3.0
+  https://creativecommons.org/licenses/by-sa/3.0
+  https://commons.wikimedia.org/wiki/File:Sugarcane.jpg
+
+- crop-black-pepper.jpg: Black pepper.jpg
+  Photographer/source: André Karwath aka Aka
+  License: CC BY-SA 2.5
+  https://creativecommons.org/licenses/by-sa/2.5
+  https://commons.wikimedia.org/wiki/File:Black_pepper.jpg
+
+- crop-barley.jpg: Barley.jpg
+  Photographer/source: United States Department of Agriculture (individual photographer not specified)
+  License: Public domain
+  https://creativecommons.org/publicdomain/mark/1.0/
+  https://commons.wikimedia.org/wiki/File:Barley.jpg

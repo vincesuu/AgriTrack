@@ -1,37 +1,35 @@
+import PhotoBackground from '../components/PhotoBackground';
 import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   ActivityIndicator,
   Alert,
-  ImageBackground,
   Modal,
-  Pressable,
   ScrollView,
+  Pressable,
+  FlatList,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import {
-  ArrowRight,
-  Ellipsis,
-  Leaf,
-  LandPlot,
-  MapPin,
-  Plus,
-  Sprout,
-  Tractor,
-  X,
-  Wheat,
-  type LucideIcon,
-} from 'lucide-react-native';
+import ArrowRight from 'lucide-react-native/icons/arrow-right';
+import Ellipsis from 'lucide-react-native/icons/ellipsis';
+import Leaf from 'lucide-react-native/icons/leaf';
+import LandPlot from 'lucide-react-native/icons/land-plot';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Plus from 'lucide-react-native/icons/plus';
+import Sprout from 'lucide-react-native/icons/sprout';
+import Tractor from 'lucide-react-native/icons/tractor';
+import X from 'lucide-react-native/icons/x';
+import Wheat from 'lucide-react-native/icons/wheat';
+import type { LucideIcon } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AgriculturalThumbnail from '../components/AgriculturalThumbnail';
 import BoholLocationPicker from '../components/BoholLocationPicker';
 import CachedDataNotice from '../components/CachedDataNotice';
 import EmptyState from '../components/EmptyState';
 import SyncNotice from '../components/SyncNotice';
-import RecordList from '../components/RecordList';
 import StatusLabel from '../components/StatusLabel';
 import FeatureIcon from '../components/FeatureIcon';
 import { getBoholFieldThumbnail } from '../constants/agriculturalImages';
@@ -98,7 +96,9 @@ function FarmCropVisual({ crop }: { crop: string }) {
   const CropIcon = visual.icon;
 
   return (
-    <View style={[styles.cropVisual, { backgroundColor: visual.backgroundColor }]}>
+    <View
+      style={[styles.cropVisual, { backgroundColor: visual.backgroundColor }]}
+    >
       <CropIcon color={visual.iconColor} size={30} strokeWidth={1.8} />
       <Text
         numberOfLines={1}
@@ -166,8 +166,12 @@ function FarmsScreen() {
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const hasLoadedRef = useRef(false);
   const loadAttemptRef = useRef(0);
+  const mutationInProgress = useRef(false);
 
   const loadFarms = useCallback(async (shouldSync = true) => {
+    if (mutationInProgress.current) {
+      return;
+    }
     const loadAttempt = ++loadAttemptRef.current;
     const isCurrent = () => loadAttempt === loadAttemptRef.current;
     setIsLoading(!hasLoadedRef.current);
@@ -284,6 +288,9 @@ function FarmsScreen() {
   };
 
   const handleSaveFarm = async () => {
+    if (mutationInProgress.current) {
+      return;
+    }
     let input: CreateFarmInput;
     try {
       input = getValidatedInput(formValues);
@@ -294,6 +301,10 @@ function FarmsScreen() {
       return;
     }
 
+    mutationInProgress.current = true;
+    loadAttemptRef.current += 1;
+    setIsLoading(false);
+    setIsSyncing(false);
     setIsSaving(true);
     setFormError(null);
     setActionError(null);
@@ -355,11 +366,19 @@ function FarmsScreen() {
     } catch (error) {
       setFormError(getErrorMessage(error, 'Could not save the farm.'));
     } finally {
+      mutationInProgress.current = false;
       setIsSaving(false);
     }
   };
 
   const handleDeleteFarm = async (farmId: string) => {
+    if (mutationInProgress.current) {
+      return;
+    }
+    mutationInProgress.current = true;
+    loadAttemptRef.current += 1;
+    setIsLoading(false);
+    setIsSyncing(false);
     setDeletingFarmId(farmId);
     setActionError(null);
 
@@ -375,6 +394,7 @@ function FarmsScreen() {
     } catch (error) {
       setActionError(getErrorMessage(error, 'Could not delete the farm.'));
     } finally {
+      mutationInProgress.current = false;
       setDeletingFarmId(null);
     }
   };
@@ -412,324 +432,357 @@ function FarmsScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <ScrollView
+      <FlatList
+        data={!isLoading && !loadError ? farms : []}
+        keyExtractor={farm => farm.id}
+        initialNumToRender={6}
+        maxToRenderPerBatch={6}
+        windowSize={7}
+        renderItem={({ item: farm, index }) => {
+          const cropVisual = getCropVisual(farm.primary_crop);
+          const CropIcon = cropVisual.icon;
+
+          return (
+            <View key={farm.id} style={[styles.farmCard, styles.listRecord]}>
+              <View style={styles.farmCardTop}>
+                <AgriculturalThumbnail
+                  source={getBoholFieldThumbnail(index)}
+                  icon={CropIcon}
+                  iconSize={20}
+                  style={styles.cropVisual}
+                />
+                <View style={styles.farmInfo}>
+                  <Text numberOfLines={2} style={styles.farmName}>
+                    {farm.farm_name}
+                  </Text>
+                  <View style={styles.farmMeta}>
+                    <MapPin color={colors.sageDark} size={13} strokeWidth={2} />
+                    <Text numberOfLines={1} style={styles.location}>
+                      {farm.municipality}, {farm.province}
+                    </Text>
+                    <View style={styles.metaDot} />
+                    <Text numberOfLines={1} style={styles.area}>
+                      {farm.area_hectares} ha
+                    </Text>
+                  </View>
+                  <View style={styles.cropChipRow}>
+                    <View style={styles.cropChip}>
+                      <CropIcon
+                        color={cropVisual.iconColor}
+                        size={14}
+                        strokeWidth={2}
+                      />
+                      <Text numberOfLines={1} style={styles.cropChipText}>
+                        {farm.primary_crop}
+                      </Text>
+                    </View>
+                    {farm.syncStatus ? (
+                      <StatusLabel
+                        label={
+                          farm.syncStatus === 'failed'
+                            ? 'Sync failed'
+                            : farm.syncStatus === 'syncing'
+                            ? 'Syncing'
+                            : 'Pending sync'
+                        }
+                        tone={farm.syncStatus === 'failed' ? 'amber' : 'green'}
+                      />
+                    ) : null}
+                  </View>
+                </View>
+                <Pressable
+                  cssInterop={false}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Actions for ${farm.farm_name}`}
+                  accessibilityHint="Edit or delete this farm"
+                  accessibilityState={{
+                    disabled: isSaving || deletingFarmId !== null,
+                  }}
+                  disabled={isSaving || deletingFarmId !== null}
+                  onPress={() => openFarmActions(farm)}
+                  style={({ pressed }) => [
+                    styles.overflowButton,
+                    pressed && styles.overflowButtonPressed,
+                    (isSaving || deletingFarmId !== null) && styles.disabled,
+                  ]}
+                >
+                  {deletingFarmId === farm.id ? (
+                    <ActivityIndicator color={colors.primary} size="small" />
+                  ) : (
+                    <Ellipsis
+                      color={colors.forest}
+                      size={21}
+                      strokeWidth={2.2}
+                    />
+                  )}
+                </Pressable>
+              </View>
+              <Pressable
+                cssInterop={false}
+                accessibilityRole="button"
+                accessibilityLabel={`Open farm records for ${farm.farm_name}`}
+                accessibilityHint="View this farm's details"
+                onPress={() => setViewingFarm(farm)}
+                style={({ pressed }) => [
+                  styles.openRecordsButton,
+                  pressed && styles.openRecordsPressed,
+                ]}
+              >
+                <Text style={styles.openRecordsText}>Open farm records</Text>
+                <ArrowRight
+                  color={colors.surface}
+                  size={17}
+                  strokeWidth={2.2}
+                />
+              </Pressable>
+            </View>
+          );
+        }}
+        ListHeaderComponent={
+          <>
+            <PhotoBackground
+              source={require('../assets/auth/auth-entry-bohol-rice-fields.jpg')}
+              resizeMode="cover"
+              style={styles.hero}
+              imageStyle={styles.heroImage}
+            >
+              <View pointerEvents="none" style={styles.heroScrim} />
+              <View style={styles.heroContent}>
+                <View style={styles.heroBrand}>
+                  <View style={styles.heroMark}>
+                    <Sprout
+                      color={colors.forestDeep}
+                      size={19}
+                      strokeWidth={2.2}
+                    />
+                  </View>
+                  <Text style={styles.heroEyebrow}>BOHOL FARM JOURNAL</Text>
+                </View>
+                <View style={styles.heroHeading}>
+                  <View style={styles.heroCopy}>
+                    <Text style={styles.heroTitle}>My Farms</Text>
+                    <Text style={styles.heroCount}>
+                      {isLoading && !hasLoadedRef.current
+                        ? 'Loading your farms'
+                        : `${farms.length} ${
+                            farms.length === 1 ? 'farm' : 'farms'
+                          } on record`}
+                    </Text>
+                  </View>
+                  <Pressable
+                    cssInterop={false}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      isFormOpen ? 'Cancel farm form' : 'Add farm'
+                    }
+                    accessibilityState={{ disabled: isSaving }}
+                    disabled={isSaving}
+                    onPress={isFormOpen ? closeForm : openNewFarmForm}
+                    style={({ pressed }) => [
+                      styles.addButton,
+                      isFormOpen && styles.cancelButton,
+                      pressed && styles.addButtonPressed,
+                      isSaving && styles.disabled,
+                    ]}
+                  >
+                    {isFormOpen ? (
+                      <X color={colors.forest} size={17} strokeWidth={2.2} />
+                    ) : (
+                      <Plus
+                        color={colors.forestDeep}
+                        size={18}
+                        strokeWidth={2.4}
+                      />
+                    )}
+                    <Text
+                      style={[
+                        styles.addButtonText,
+                        isFormOpen && styles.cancelButtonText,
+                      ]}
+                    >
+                      {isFormOpen ? 'Cancel' : 'Add Farm'}
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            </PhotoBackground>
+            <View style={styles.screenContent}>
+              <CachedDataNotice
+                visible={showingSavedData}
+                variant="prominent"
+              />
+              <SyncNotice
+                pendingCount={pendingOperations}
+                failedCount={failedOperations}
+                isSyncing={isSyncing}
+                onSync={() => loadFarms(true)}
+                variant="prominent"
+              />
+              {saveNotice ? (
+                <CachedDataNotice
+                  visible
+                  message={saveNotice}
+                  variant="prominent"
+                />
+              ) : null}
+              {syncNotice ? (
+                <CachedDataNotice
+                  visible
+                  message={syncNotice}
+                  variant="prominent"
+                />
+              ) : null}
+              {actionError ? (
+                <Text accessibilityRole="alert" style={styles.error}>
+                  {actionError}
+                </Text>
+              ) : null}
+
+              {isFormOpen ? (
+                <View className="mb-6 overflow-hidden rounded-[30px] border border-white/90 bg-white/85 p-5 shadow-md">
+                  <View className="-mx-5 -mt-5 mb-5 flex-row items-center gap-3 bg-forest p-5">
+                    <FeatureIcon icon={Tractor} />
+                    <View style={styles.formHeadingText}>
+                      <Text className="text-base font-bold text-white">
+                        {editingFarmId ? 'Edit farm details' : 'Set up a farm'}
+                      </Text>
+                      <Text className="mt-1 text-xs leading-5 text-white/70">
+                        Add the essentials for your farm record.
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.fieldGroup}>
+                    <Text style={styles.groupTitle}>Farm details</Text>
+                    <Text style={styles.fieldLabel}>Farm name *</Text>
+                    <TextInput
+                      accessibilityLabel="Farm name, required"
+                      editable={!isSaving}
+                      onChangeText={value => updateFormValue('farmName', value)}
+                      placeholder="Enter a farm name"
+                      placeholderTextColor={colors.textMuted}
+                      returnKeyType="next"
+                      className="mb-3 min-h-[52px] rounded-2xl border border-line bg-background px-4 text-sm text-text"
+                      value={formValues.farmName}
+                    />
+
+                    <Text style={styles.fieldLabel}>
+                      Municipality or city *
+                    </Text>
+                    <View style={styles.picker}>
+                      <BoholLocationPicker
+                        disabled={isSaving || deletingFarmId !== null}
+                        selectedLocation={formValues.municipality}
+                        onSelect={value =>
+                          updateFormValue('municipality', value)
+                        }
+                        variant="farm"
+                      />
+                    </View>
+
+                    <Text style={styles.fieldLabel}>Area in hectares *</Text>
+                    <View style={styles.areaInputContainer}>
+                      <TextInput
+                        accessibilityLabel="Area in hectares, required"
+                        editable={!isSaving}
+                        keyboardType="decimal-pad"
+                        onChangeText={value =>
+                          updateFormValue('areaHectares', value)
+                        }
+                        placeholder="For example, 2.5"
+                        placeholderTextColor={colors.textMuted}
+                        returnKeyType="next"
+                        className="mb-3 min-h-[52px] rounded-2xl border border-line bg-background px-4 pr-14 text-sm text-text"
+                        style={styles.areaInput}
+                        value={formValues.areaHectares}
+                      />
+                      <Text style={styles.areaUnit}>ha</Text>
+                    </View>
+
+                    <Text style={styles.fieldLabel}>Primary crop *</Text>
+                    <TextInput
+                      accessibilityLabel="Primary crop, required"
+                      editable={!isSaving}
+                      onChangeText={value =>
+                        updateFormValue('primaryCrop', value)
+                      }
+                      placeholder="For example, palay"
+                      placeholderTextColor={colors.textMuted}
+                      returnKeyType="next"
+                      className="mb-3 min-h-[52px] rounded-2xl border border-line bg-background px-4 text-sm text-text"
+                      value={formValues.primaryCrop}
+                    />
+                  </View>
+
+                  {formError ? (
+                    <Text accessibilityRole="alert" style={styles.error}>
+                      {formError}
+                    </Text>
+                  ) : null}
+
+                  <Pressable
+                    cssInterop={false}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      editingFarmId ? 'Save farm changes' : 'Save farm'
+                    }
+                    accessibilityState={{ disabled: isSaving }}
+                    disabled={isSaving}
+                    onPress={handleSaveFarm}
+                    style={({ pressed }) => [
+                      styles.saveButton,
+                      pressed && !isSaving && styles.saveButtonPressed,
+                      isSaving && styles.disabled,
+                    ]}
+                  >
+                    {isSaving ? (
+                      <ActivityIndicator color={colors.surface} />
+                    ) : (
+                      <Text style={styles.saveButtonText}>
+                        {editingFarmId ? 'Save changes' : 'Save farm'}
+                      </Text>
+                    )}
+                  </Pressable>
+                </View>
+              ) : null}
+
+              {isLoading ? (
+                <View style={styles.loading}>
+                  <ActivityIndicator color={colors.primary} />
+                  <Text style={styles.loadingText}>Loading farms…</Text>
+                </View>
+              ) : loadError ? (
+                <View>
+                  <Text accessibilityRole="alert" style={styles.error}>
+                    {loadError}
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => loadFarms()}
+                    style={styles.retryButton}
+                  >
+                    <Text style={styles.retryText}>Try again</Text>
+                  </Pressable>
+                </View>
+              ) : farms.length === 0 ? (
+                <View style={styles.emptyState}>
+                  <EmptyState
+                    title="No farms yet"
+                    description="Add your first farm and choose its municipality in Bohol."
+                    actionLabel="Add a farm"
+                    onAction={openNewFarmForm}
+                  />
+                </View>
+              ) : null}
+            </View>
+          </>
+        }
         className="flex-1"
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
-      >
-        <ImageBackground
-          source={require('../assets/auth/auth-entry-bohol-rice-fields.jpg')}
-          resizeMode="cover"
-          style={styles.hero}
-          imageStyle={styles.heroImage}
-        >
-          <View pointerEvents="none" style={styles.heroScrim} />
-          <View style={styles.heroContent}>
-            <View style={styles.heroBrand}>
-              <View style={styles.heroMark}>
-                <Sprout color={colors.forestDeep} size={19} strokeWidth={2.2} />
-              </View>
-              <Text style={styles.heroEyebrow}>BOHOL FARM JOURNAL</Text>
-            </View>
-            <View style={styles.heroHeading}>
-              <View style={styles.heroCopy}>
-                <Text style={styles.heroTitle}>My Farms</Text>
-                <Text style={styles.heroCount}>
-                  {isLoading && !hasLoadedRef.current
-                    ? 'Loading your farms'
-                    : `${farms.length} ${
-                        farms.length === 1 ? 'farm' : 'farms'
-                      } on record`}
-                </Text>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={
-                  isFormOpen ? 'Cancel farm form' : 'Add farm'
-                }
-                accessibilityState={{ disabled: isSaving }}
-                disabled={isSaving}
-                onPress={isFormOpen ? closeForm : openNewFarmForm}
-                style={({ pressed }) => [
-                  styles.addButton,
-                  isFormOpen && styles.cancelButton,
-                  pressed && styles.addButtonPressed,
-                  isSaving && styles.disabled,
-                ]}
-              >
-                {isFormOpen ? (
-                  <X color={colors.forest} size={17} strokeWidth={2.2} />
-                ) : (
-                  <Plus color={colors.forestDeep} size={18} strokeWidth={2.4} />
-                )}
-                <Text
-                  style={[
-                    styles.addButtonText,
-                    isFormOpen && styles.cancelButtonText,
-                  ]}
-                >
-                  {isFormOpen ? 'Cancel' : 'Add Farm'}
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </ImageBackground>
-        <View style={styles.screenContent}>
-          <CachedDataNotice visible={showingSavedData} variant="prominent" />
-          <SyncNotice
-            pendingCount={pendingOperations}
-            failedCount={failedOperations}
-            isSyncing={isSyncing}
-            onSync={() => loadFarms(true)}
-            variant="prominent"
-          />
-          {saveNotice ? (
-            <CachedDataNotice visible message={saveNotice} variant="prominent" />
-          ) : null}
-          {syncNotice ? (
-            <CachedDataNotice visible message={syncNotice} variant="prominent" />
-          ) : null}
-          {actionError ? (
-            <Text accessibilityRole="alert" style={styles.error}>
-              {actionError}
-            </Text>
-          ) : null}
-
-      {isFormOpen ? (
-        <View className="mb-6 overflow-hidden rounded-[30px] border border-white/90 bg-white/85 p-5 shadow-md">
-          <View className="-mx-5 -mt-5 mb-5 flex-row items-center gap-3 bg-forest p-5">
-            <FeatureIcon icon={Tractor} />
-            <View style={styles.formHeadingText}>
-              <Text className="text-base font-bold text-white">
-                {editingFarmId ? 'Edit farm details' : 'Set up a farm'}
-              </Text>
-              <Text className="mt-1 text-xs leading-5 text-white/70">
-                Add the essentials for your farm record.
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.fieldGroup}>
-            <Text style={styles.groupTitle}>Farm details</Text>
-            <Text style={styles.fieldLabel}>Farm name *</Text>
-            <TextInput
-              accessibilityLabel="Farm name, required"
-              editable={!isSaving}
-              onChangeText={value => updateFormValue('farmName', value)}
-              placeholder="Enter a farm name"
-              placeholderTextColor={colors.textMuted}
-              returnKeyType="next"
-              className="mb-3 min-h-[52px] rounded-2xl border border-line bg-background px-4 text-sm text-text"
-              value={formValues.farmName}
-            />
-
-            <Text style={styles.fieldLabel}>Municipality or city *</Text>
-            <View style={styles.picker}>
-              <BoholLocationPicker
-                selectedLocation={formValues.municipality}
-                onSelect={value => updateFormValue('municipality', value)}
-                variant="farm"
-              />
-            </View>
-
-            <Text style={styles.fieldLabel}>Area in hectares *</Text>
-            <View style={styles.areaInputContainer}>
-              <TextInput
-                accessibilityLabel="Area in hectares, required"
-                editable={!isSaving}
-                keyboardType="decimal-pad"
-                onChangeText={value => updateFormValue('areaHectares', value)}
-                placeholder="For example, 2.5"
-                placeholderTextColor={colors.textMuted}
-                returnKeyType="next"
-                className="mb-3 min-h-[52px] rounded-2xl border border-line bg-background px-4 pr-14 text-sm text-text"
-                style={styles.areaInput}
-                value={formValues.areaHectares}
-              />
-              <Text style={styles.areaUnit}>ha</Text>
-            </View>
-
-            <Text style={styles.fieldLabel}>Primary crop *</Text>
-            <TextInput
-              accessibilityLabel="Primary crop, required"
-              editable={!isSaving}
-              onChangeText={value => updateFormValue('primaryCrop', value)}
-              placeholder="For example, palay"
-              placeholderTextColor={colors.textMuted}
-              returnKeyType="next"
-              className="mb-3 min-h-[52px] rounded-2xl border border-line bg-background px-4 text-sm text-text"
-              value={formValues.primaryCrop}
-            />
-          </View>
-
-          {formError ? (
-            <Text accessibilityRole="alert" style={styles.error}>
-              {formError}
-            </Text>
-          ) : null}
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              editingFarmId ? 'Save farm changes' : 'Save farm'
-            }
-            accessibilityState={{ disabled: isSaving }}
-            disabled={isSaving}
-            onPress={handleSaveFarm}
-            style={({ pressed }) => [
-              styles.saveButton,
-              pressed && !isSaving && styles.saveButtonPressed,
-              isSaving && styles.disabled,
-            ]}
-          >
-            {isSaving ? (
-              <ActivityIndicator color={colors.surface} />
-            ) : (
-              <Text style={styles.saveButtonText}>
-                {editingFarmId ? 'Save changes' : 'Save farm'}
-              </Text>
-            )}
-          </Pressable>
-        </View>
-      ) : null}
-
-      {isLoading ? (
-        <View style={styles.loading}>
-          <ActivityIndicator color={colors.primary} />
-          <Text style={styles.loadingText}>Loading farms…</Text>
-        </View>
-      ) : loadError ? (
-        <View>
-          <Text accessibilityRole="alert" style={styles.error}>
-            {loadError}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => loadFarms()}
-            style={styles.retryButton}
-          >
-            <Text style={styles.retryText}>Try again</Text>
-          </Pressable>
-        </View>
-      ) : farms.length === 0 ? (
-        <View style={styles.emptyState}>
-          <EmptyState
-            title="No farms yet"
-            description="Add your first farm and choose its municipality in Bohol."
-            actionLabel="Add a farm"
-            onAction={openNewFarmForm}
-          />
-        </View>
-      ) : (
-        <RecordList variant="cards">
-          {farms.map((farm, index) => {
-            const cropVisual = getCropVisual(farm.primary_crop);
-            const CropIcon = cropVisual.icon;
-
-            return (
-              <View key={farm.id} style={styles.farmCard}>
-                <View style={styles.farmCardTop}>
-                  <AgriculturalThumbnail
-                    source={getBoholFieldThumbnail(index)}
-                    icon={CropIcon}
-                    iconSize={20}
-                    style={styles.cropVisual}
-                  />
-                  <View style={styles.farmInfo}>
-                    <Text numberOfLines={2} style={styles.farmName}>
-                      {farm.farm_name}
-                    </Text>
-                    <View style={styles.farmMeta}>
-                      <MapPin
-                        color={colors.sageDark}
-                        size={13}
-                        strokeWidth={2}
-                      />
-                      <Text numberOfLines={1} style={styles.location}>
-                        {farm.municipality}, {farm.province}
-                      </Text>
-                      <View style={styles.metaDot} />
-                      <Text numberOfLines={1} style={styles.area}>
-                        {farm.area_hectares} ha
-                      </Text>
-                    </View>
-                    <View style={styles.cropChipRow}>
-                      <View style={styles.cropChip}>
-                        <CropIcon
-                          color={cropVisual.iconColor}
-                          size={14}
-                          strokeWidth={2}
-                        />
-                        <Text numberOfLines={1} style={styles.cropChipText}>
-                          {farm.primary_crop}
-                        </Text>
-                      </View>
-                      {farm.syncStatus ? (
-                        <StatusLabel
-                          label={
-                            farm.syncStatus === 'failed'
-                              ? 'Sync failed'
-                              : farm.syncStatus === 'syncing'
-                              ? 'Syncing'
-                              : 'Pending sync'
-                          }
-                          tone={farm.syncStatus === 'failed' ? 'amber' : 'green'}
-                        />
-                      ) : null}
-                    </View>
-                  </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Actions for ${farm.farm_name}`}
-                    accessibilityHint="Edit or delete this farm"
-                    accessibilityState={{
-                      disabled: isSaving || deletingFarmId !== null,
-                    }}
-                    disabled={isSaving || deletingFarmId !== null}
-                    onPress={() => openFarmActions(farm)}
-                    style={({ pressed }) => [
-                      styles.overflowButton,
-                      pressed && styles.overflowButtonPressed,
-                      (isSaving || deletingFarmId !== null) && styles.disabled,
-                    ]}
-                  >
-                    {deletingFarmId === farm.id ? (
-                      <ActivityIndicator color={colors.primary} size="small" />
-                    ) : (
-                      <Ellipsis
-                        color={colors.forest}
-                        size={21}
-                        strokeWidth={2.2}
-                      />
-                    )}
-                  </Pressable>
-                </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Open farm records for ${farm.farm_name}`}
-                  accessibilityHint="View this farm's details"
-                  onPress={() => setViewingFarm(farm)}
-                  style={({ pressed }) => [
-                    styles.openRecordsButton,
-                    pressed && styles.openRecordsPressed,
-                  ]}
-                >
-                  <Text style={styles.openRecordsText}>Open farm records</Text>
-                  <ArrowRight
-                    color={colors.surface}
-                    size={17}
-                    strokeWidth={2.2}
-                  />
-                </Pressable>
-              </View>
-            );
-          })}
-        </RecordList>
-      )}
-        </View>
-      </ScrollView>
+      />
       <Modal
         animationType="slide"
         onRequestClose={() => setViewingFarm(null)}
@@ -744,56 +797,71 @@ function FarmsScreen() {
             style={styles.detailBackdrop}
           />
           {viewingFarm ? (
-            <View style={styles.detailSheet}>
-              <View style={styles.sheetHandle} />
-              <View style={styles.sheetEyebrowRow}>
-                <Text style={styles.sheetEyebrow}>FARM RECORD DETAILS</Text>
+            <SafeAreaView
+              edges={['bottom']}
+              style={styles.detailSheet}
+              accessibilityViewIsModal
+            >
+              <ScrollView
+                testID="farm-details-scroll"
+                contentContainerStyle={styles.detailContent}
+                bounces={false}
+              >
+                <View style={styles.sheetHandle} />
+                <View style={styles.sheetEyebrowRow}>
+                  <Text style={styles.sheetEyebrow}>FARM RECORD DETAILS</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Close farm details"
+                    onPress={() => setViewingFarm(null)}
+                    style={styles.detailCloseButton}
+                  >
+                    <X color={colors.primary} size={18} />
+                  </Pressable>
+                </View>
+                <Text style={styles.detailName}>{viewingFarm.farm_name}</Text>
+                <View style={styles.detailFact}>
+                  <FeatureIcon icon={MapPin} size={42} iconSize={19} />
+                  <View style={styles.detailFactCopy}>
+                    <Text style={styles.detailFactLabel}>Municipality</Text>
+                    <Text style={styles.detailFactValue}>
+                      {viewingFarm.municipality}, {viewingFarm.province}
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.detailFact}>
+                  <FeatureIcon
+                    icon={LandPlot}
+                    tone="earth"
+                    size={42}
+                    iconSize={19}
+                  />
+                  <View style={styles.detailFactCopy}>
+                    <Text style={styles.detailFactLabel}>Farm area</Text>
+                    <Text style={styles.detailFactValue}>
+                      {viewingFarm.area_hectares} ha
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.detailFact}>
+                  <FarmCropVisual crop={viewingFarm.primary_crop} />
+                  <View style={styles.detailFactCopy}>
+                    <Text style={styles.detailFactLabel}>Primary crop</Text>
+                    <Text style={styles.detailFactValue}>
+                      {viewingFarm.primary_crop}
+                    </Text>
+                  </View>
+                </View>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Close farm details"
+                  accessibilityLabel="Done viewing farm details"
                   onPress={() => setViewingFarm(null)}
-                  style={styles.detailCloseButton}
+                  style={styles.detailDoneButton}
                 >
-                  <X color={colors.primary} size={18} />
+                  <Text style={styles.detailDoneText}>Done</Text>
                 </Pressable>
-              </View>
-              <Text style={styles.detailName}>{viewingFarm.farm_name}</Text>
-              <View style={styles.detailFact}>
-                <FeatureIcon icon={MapPin} size={42} iconSize={19} />
-                <View style={styles.detailFactCopy}>
-                  <Text style={styles.detailFactLabel}>Municipality</Text>
-                  <Text style={styles.detailFactValue}>
-                    {viewingFarm.municipality}, {viewingFarm.province}
-                  </Text>
-                </View>
-              </View>
-              <View style={styles.detailFact}>
-                <FeatureIcon icon={LandPlot} tone="earth" size={42} iconSize={19} />
-                <View style={styles.detailFactCopy}>
-                  <Text style={styles.detailFactLabel}>Farm area</Text>
-                  <Text style={styles.detailFactValue}>
-                    {viewingFarm.area_hectares} ha
-                  </Text>
-                </View>
-              </View>
-              <View style={styles.detailFact}>
-                <FarmCropVisual crop={viewingFarm.primary_crop} />
-                <View style={styles.detailFactCopy}>
-                  <Text style={styles.detailFactLabel}>Primary crop</Text>
-                  <Text style={styles.detailFactValue}>
-                    {viewingFarm.primary_crop}
-                  </Text>
-                </View>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Done viewing farm details"
-                onPress={() => setViewingFarm(null)}
-                style={styles.detailDoneButton}
-              >
-                <Text style={styles.detailDoneText}>Done</Text>
-              </Pressable>
-            </View>
+              </ScrollView>
+            </SafeAreaView>
           ) : null}
         </View>
       </Modal>
@@ -806,6 +874,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.forestDeep,
   },
+  listRecord: { marginHorizontal: spacing.lg, marginBottom: 12 },
   scrollContent: {
     flexGrow: 1,
     paddingBottom: 100,
@@ -1188,6 +1257,12 @@ const styles = StyleSheet.create({
   },
   detailSheet: {
     maxHeight: '85%',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    backgroundColor: colors.surface,
+    overflow: 'hidden',
+  },
+  detailContent: {
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.sm,
     paddingBottom: spacing.xl,
@@ -1215,8 +1290,8 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2,
   },
   detailCloseButton: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.pill,

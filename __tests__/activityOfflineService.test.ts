@@ -120,7 +120,10 @@ function createQuery(table: string): Query {
   query.single.mockImplementation(
     () =>
       singleResults.get(table) ??
-      Promise.resolve({ data: table === 'activities' ? activity : crop, error: null }),
+      Promise.resolve({
+        data: table === 'activities' ? activity : crop,
+        error: null,
+      }),
   );
   return query;
 }
@@ -153,9 +156,11 @@ beforeEach(async () => {
     },
     error: null,
   } as never);
-  jest.mocked(supabase.from).mockImplementation(
-    (table: string) => (queries.get(table) ?? createQuery(table)) as never,
-  );
+  jest
+    .mocked(supabase.from)
+    .mockImplementation(
+      (table: string) => (queries.get(table) ?? createQuery(table)) as never,
+    );
 });
 
 it('creates a UUID Activity offline and reloads its queued value after connectivity fails', async () => {
@@ -212,7 +217,9 @@ it('queues an offline Activity update and overlays it on the cache', async () =>
     Promise.reject(new TypeError('Network request failed')) as never,
   );
   expect(await getActivities()).toMatchObject({
-    data: [{ id: activity.id, notes: 'Updated work note', syncStatus: 'pending' }],
+    data: [
+      { id: activity.id, notes: 'Updated work note', syncStatus: 'pending' },
+    ],
   });
 });
 
@@ -223,7 +230,9 @@ it('queues an offline Activity delete and immediately hides it from reads', asyn
     Promise.reject(new TypeError('Network request failed')),
   );
 
-  await expect(deleteActivity(activity.id)).resolves.toEqual({ source: 'offline' });
+  await expect(deleteActivity(activity.id)).resolves.toEqual({
+    source: 'offline',
+  });
   listResults.set(
     'activities',
     Promise.reject(new TypeError('Network request failed')) as never,
@@ -234,7 +243,7 @@ it('queues an offline Activity delete and immediately hides it from reads', asyn
   ]);
 });
 
-it('cancels an offline Activity create when deleted before sync', async () => {
+it('retains a delete after an unacknowledged Activity create', async () => {
   await setCache('farms', [farm]);
   await setCache('crops', [crop]);
   await setCache('activities', []);
@@ -246,10 +255,12 @@ it('cancels an offline Activity create when deleted before sync', async () => {
   expect(created.source).toBe('offline');
 
   await expect(deleteActivity(created.activity.id)).resolves.toEqual({
-    source: 'cancelled-create',
+    source: 'offline',
   });
   expect(queries.get('activities')?.delete).not.toHaveBeenCalled();
-  expect(await getActivityQueue('user-a')).toEqual([]);
+  expect(await getActivityQueue('user-a')).toMatchObject([
+    { operation: 'delete' },
+  ]);
   listResults.set('activities', { data: [], error: null });
   expect((await getActivities()).data).toEqual([]);
 });
@@ -266,8 +277,14 @@ it('keeps Activity creation dependent on pending Farm and Crop creates', async (
   const pendingCrop = { ...crop, farm_id: localFarm.id };
   await enqueueFarmCreate('user-a', localFarm);
   await enqueueCropCreate('user-a', pendingCrop);
-  listResults.set('farms', { data: [], error: { message: 'offline', status: 0 } });
-  listResults.set('crops', { data: [], error: { message: 'offline', status: 0 } });
+  listResults.set('farms', {
+    data: [],
+    error: { message: 'offline', status: 0 },
+  });
+  listResults.set('crops', {
+    data: [],
+    error: { message: 'offline', status: 0 },
+  });
 
   const result = await createActivity({
     ...input,
@@ -285,10 +302,13 @@ it('keeps Activity creation dependent on pending Farm and Crop creates', async (
 });
 
 it('does not queue server, authentication, or local validation failures', async () => {
-  singleResults.set('activities', Promise.resolve({
-    data: null,
-    error: { message: 'Row-level security rejected the insert', status: 403 },
-  }));
+  singleResults.set(
+    'activities',
+    Promise.resolve({
+      data: null,
+      error: { message: 'Row-level security rejected the insert', status: 403 },
+    }),
+  );
   await expect(createActivity(input)).rejects.toThrow(
     'Could not save the activity: Row-level security rejected the insert',
   );

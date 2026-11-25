@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -7,13 +7,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import {
-  LockKeyhole,
-  Mail,
-  MapPin,
-  Phone,
-  UserRound,
-} from 'lucide-react-native';
+import LockKeyhole from 'lucide-react-native/icons/lock-keyhole';
+import Mail from 'lucide-react-native/icons/mail';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Phone from 'lucide-react-native/icons/phone';
+import UserRound from 'lucide-react-native/icons/user-round';
 import AuthScreenLayout, { authStyles } from '../components/AuthScreenLayout';
 import BoholLocationPicker from '../components/BoholLocationPicker';
 import { colors, spacing } from '../constants/theme';
@@ -38,12 +36,16 @@ function RegisterScreen({
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submissionInProgress = useRef(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [confirmationMessage, setConfirmationMessage] = useState<string | null>(
     null,
   );
 
   const handleRegister = async () => {
+    if (submissionInProgress.current) {
+      return;
+    }
     if (!fullName.trim() || !email.trim() || !password || !municipality) {
       setErrorMessage(
         'Enter your name, email, password, and Bohol municipality to continue.',
@@ -61,6 +63,7 @@ function RegisterScreen({
       return;
     }
 
+    submissionInProgress.current = true;
     setIsSubmitting(true);
     setErrorMessage(null);
     setConfirmationMessage(null);
@@ -88,12 +91,14 @@ function RegisterScreen({
           : 'Unable to create your account. Please try again.',
       );
     } finally {
+      submissionInProgress.current = false;
       setIsSubmitting(false);
     }
   };
 
   return (
     <AuthScreenLayout
+      busy={isSubmitting}
       title="Create your account"
       subtitle="Let’s set up your AgriTrack account so you can manage your farm in Bohol."
       prompt="Already have an account?"
@@ -103,7 +108,7 @@ function RegisterScreen({
       backgroundSource={require('../assets/auth/auth-register-bohol-rice-fields.jpg')}
     >
       <View style={styles.form}>
-        <Text className="mb-2 text-[10px] font-extrabold tracking-[1.3px] text-sage">
+        <Text className="mb-2 text-[10px] font-extrabold tracking-[1.3px] text-sage-bright">
           FARMER DETAILS
         </Text>
         <View className="flex-row items-center rounded-2xl border border-white/80 bg-white/75 px-3">
@@ -141,19 +146,20 @@ function RegisterScreen({
 
         <View style={styles.locationBlock}>
           <View className="mb-1 flex-row items-center gap-2">
-            <MapPin color={colors.forest} size={16} strokeWidth={2.2} />
-            <Text className="text-[10px] font-extrabold tracking-[1.3px] text-sage">
+            <MapPin color={colors.sageBright} size={16} strokeWidth={2.2} />
+            <Text className="text-[10px] font-extrabold tracking-[1.3px] text-sage-bright">
               BOHOL MUNICIPALITY
             </Text>
           </View>
           <BoholLocationPicker
+            disabled={isSubmitting}
             variant="auth"
             selectedLocation={municipality}
             onSelect={setMunicipality}
           />
         </View>
 
-        <Text className="mb-2 mt-1 text-[10px] font-extrabold tracking-[1.3px] text-sage">
+        <Text className="mb-2 mt-1 text-[10px] font-extrabold tracking-[1.3px] text-sage-bright">
           ACCOUNT SECURITY
         </Text>
         <View className="flex-row items-center rounded-2xl border border-white/80 bg-white/75 px-3">
@@ -223,6 +229,7 @@ function RegisterScreen({
         ) : null}
 
         <Pressable
+          cssInterop={false}
           accessibilityRole="button"
           accessibilityLabel="Create account"
           accessibilityState={{ disabled: isSubmitting }}

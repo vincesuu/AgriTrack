@@ -8,3 +8,7 @@
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
 # Add any project specific keep options here:
+
+# RNScreensFragmentFactory identifies restored fragments by their package name.
+# Preserve only fragment class names; members can still be optimized/obfuscated.
+-keepnames class com.swmansion.rnscreens.** extends androidx.fragment.app.Fragment

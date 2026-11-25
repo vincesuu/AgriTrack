@@ -3,6 +3,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import {
   ActivityIndicator,
+  useWindowDimensions,
   Alert,
   Pressable,
   StyleSheet,
@@ -10,32 +11,31 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import {
-  Bug,
-  CalendarDays,
-  ClipboardList,
-  CloudSun,
-  Droplets,
-  Leaf,
-  MapPin,
-  NotebookPen,
-  Plus,
-  Sprout,
-  TriangleAlert,
-  X,
-} from 'lucide-react-native';
+import Bug from 'lucide-react-native/icons/bug';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import CloudSun from 'lucide-react-native/icons/cloud-sun';
+import Droplets from 'lucide-react-native/icons/droplets';
+import Leaf from 'lucide-react-native/icons/leaf';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import NotebookPen from 'lucide-react-native/icons/notebook-pen';
+import Plus from 'lucide-react-native/icons/plus';
+import Sprout from 'lucide-react-native/icons/sprout';
+import TriangleAlert from 'lucide-react-native/icons/triangle-alert';
+import X from 'lucide-react-native/icons/x';
 import type { LucideIcon } from 'lucide-react-native';
+import TypeThumbnail from '../components/TypeThumbnail';
 import EmptyState from '../components/EmptyState';
 import FarmSelector from '../components/FarmSelector';
 import IconActionButton from '../components/IconActionButton';
-import RecordList, { RecordListRow } from '../components/RecordList';
+import { RecordListRow } from '../components/RecordList';
 import RequiredCropSelector from '../components/RequiredCropSelector';
 import CachedDataNotice from '../components/CachedDataNotice';
 import SyncNotice from '../components/SyncNotice';
 import ScreenLayout from '../components/ScreenLayout';
-import SectionHeading from '../components/SectionHeading';
 import FeatureIcon from '../components/FeatureIcon';
 import StatusLabel from '../components/StatusLabel';
+import { getProblemThumbnail } from '../constants/agriculturalImages';
 import { colors, radii, spacing, typography } from '../constants/theme';
 import { getCrops } from '../services/cropService';
 import { getFarms } from '../services/farmService';
@@ -209,7 +209,79 @@ const problemIcons: Record<CropProblemType, LucideIcon> = {
   Other: ClipboardList,
 };
 
+function getProblemVisual(
+  type: CropProblemType,
+  description: string,
+): { icon: LucideIcon; label: string; background: string; foreground: string } {
+  const detail = type === 'Other' ? description.toLowerCase() : '';
+  if (detail.includes('insect') || detail.includes('pest') || type === 'Pest') {
+    return {
+      icon: Bug,
+      label: detail.includes('insect') ? 'Insects' : 'Pests',
+      background: '#E8D5B7',
+      foreground: '#70583B',
+    };
+  }
+  if (detail.includes('weed') || type === 'Weed') {
+    return {
+      icon: Sprout,
+      label: 'Weeds',
+      background: '#CFE2C6',
+      foreground: '#3E5E43',
+    };
+  }
+  if (
+    detail.includes('disease') ||
+    detail.includes('rot') ||
+    detail.includes('blight') ||
+    type === 'Disease'
+  ) {
+    return {
+      icon: TriangleAlert,
+      label: 'Disease',
+      background: '#E8C3A8',
+      foreground: '#7A503A',
+    };
+  }
+  if (
+    detail.includes('wilt') ||
+    detail.includes('dry') ||
+    type === 'Water Issue'
+  ) {
+    return {
+      icon: Droplets,
+      label: detail.includes('wilt') ? 'Wilting' : 'Water',
+      background: '#CFE1DF',
+      foreground: '#315A59',
+    };
+  }
+  if (detail.includes('nutrient') || type === 'Nutrient Deficiency') {
+    return {
+      icon: Leaf,
+      label: 'Nutrients',
+      background: '#DFDDAF',
+      foreground: '#626139',
+    };
+  }
+  if (type === 'Weather Damage') {
+    return {
+      icon: CloudSun,
+      label: 'Weather',
+      background: '#CFE0DE',
+      foreground: '#4A6260',
+    };
+  }
+  return {
+    icon: problemIcons[type],
+    label: type === 'Other' ? 'Field issue' : type,
+    background: '#E2D9C4',
+    foreground: '#685947',
+  };
+}
+
 function ProblemsScreen() {
+  const { width, fontScale } = useWindowDimensions();
+  const compactCards = width < 380 || fontScale > 1.2;
   const navigation = useNavigation<ProblemsNavigation>();
   const [farms, setFarms] = useState<FarmRecord[]>([]);
   const [crops, setCrops] = useState<Crop[]>([]);
@@ -235,10 +307,18 @@ function ProblemsScreen() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const hasLoadedRef = useRef(false);
+  const loadAttemptRef = useRef(0);
+  const mutationInProgress = useRef(false);
   const isMutationInProgress = isSaving || deletingProblemId !== null;
 
   const loadData = useCallback(
-    async (isActive: () => boolean = () => true, shouldSync = true) => {
+    async (isScreenActive: () => boolean = () => true, shouldSync = true) => {
+      if (mutationInProgress.current) {
+        return;
+      }
+      const attempt = ++loadAttemptRef.current;
+      const isActive = () =>
+        isScreenActive() && attempt === loadAttemptRef.current;
       let showedCachedProblems = false;
       setIsLoading(!hasLoadedRef.current);
       setLoadError(null);
@@ -266,7 +346,7 @@ function ProblemsScreen() {
       }
 
       try {
-        const [loadedFarms, loadedCrops, loadedProblems] = await Promise.all([
+        const [farmsRead, cropsRead, recordsRead] = await Promise.allSettled([
           getFarms({
             beforeNetwork,
             onCachedData: cached => {
@@ -301,15 +381,40 @@ function ProblemsScreen() {
           }),
         ]);
         if (isActive()) {
+          if (recordsRead.status === 'rejected') {
+            throw recordsRead.reason;
+          }
+          const loadedProblems = recordsRead.value;
+          const loadedFarms =
+            farmsRead.status === 'fulfilled' ? farmsRead.value : null;
+          const loadedCrops =
+            cropsRead.status === 'fulfilled' ? cropsRead.value : null;
+          if (
+            (!loadedFarms || !loadedCrops) &&
+            loadedProblems.data.length === 0
+          ) {
+            throw new Error(
+              'Could not load farm or crop details. Please try again.',
+            );
+          }
+          if (!loadedFarms || !loadedCrops) {
+            setSyncNotice(
+              'Some farm or crop details could not load. Reopen this screen to retry.',
+            );
+          }
           hasLoadedRef.current = true;
-          setFarms(loadedFarms.data);
-          setCrops(loadedCrops.data);
+          if (loadedFarms) {
+            setFarms(loadedFarms.data);
+          }
+          if (loadedCrops) {
+            setCrops(loadedCrops.data);
+          }
           setProblems(sortProblems(loadedProblems.data));
           setPendingOperations(loadedProblems.pendingOperations);
           setFailedOperations(loadedProblems.failedOperations);
           setShowingSavedData(
-            loadedFarms.source === 'cache' ||
-              loadedCrops.source === 'cache' ||
+            loadedFarms?.source === 'cache' ||
+              loadedCrops?.source === 'cache' ||
               loadedProblems.source === 'cache',
           );
         }
@@ -344,6 +449,7 @@ function ProblemsScreen() {
       loadData(() => isActive);
       return () => {
         isActive = false;
+        loadAttemptRef.current += 1;
       };
     }, [loadData]),
   );
@@ -416,6 +522,9 @@ function ProblemsScreen() {
   };
 
   const handleSave = async () => {
+    if (mutationInProgress.current) {
+      return;
+    }
     let input: CreateCropProblemInput;
     try {
       input = getValidatedInput(formValues, farms, crops);
@@ -426,6 +535,10 @@ function ProblemsScreen() {
       return;
     }
 
+    mutationInProgress.current = true;
+    loadAttemptRef.current += 1;
+    setIsLoading(false);
+    setIsSyncing(false);
     setIsSaving(true);
     setFormError(null);
     setActionError(null);
@@ -463,11 +576,19 @@ function ProblemsScreen() {
         getErrorMessage(error, 'Could not save the crop problem report.'),
       );
     } finally {
+      mutationInProgress.current = false;
       setIsSaving(false);
     }
   };
 
   const handleDelete = async (problemId: string) => {
+    if (mutationInProgress.current) {
+      return;
+    }
+    mutationInProgress.current = true;
+    loadAttemptRef.current += 1;
+    setIsLoading(false);
+    setIsSyncing(false);
     setDeletingProblemId(problemId);
     setActionError(null);
     try {
@@ -481,6 +602,7 @@ function ProblemsScreen() {
         getErrorMessage(error, 'Could not delete the crop problem report.'),
       );
     } finally {
+      mutationInProgress.current = false;
       setDeletingProblemId(null);
     }
   };
@@ -532,6 +654,110 @@ function ProblemsScreen() {
       variant="problems"
       title="Crop problems"
       subtitle="Monitor field concerns and keep each crop’s report in view."
+      data={!isLoading && !loadError ? visibleProblems : []}
+      renderItem={({ item: problem, index }) => {
+        const problemVisual = getProblemVisual(
+          problem.problem_type,
+          problem.description,
+        );
+        return (
+          <RecordListRow
+            key={problem.id}
+            isLast={index === visibleProblems.length - 1}
+            variant="problem"
+          >
+            <View style={styles.reportCard}>
+              <TypeThumbnail
+                icon={problemVisual.icon}
+                label={problemVisual.label}
+                source={getProblemThumbnail(
+                  problem.problem_type,
+                  problem.description,
+                )}
+                background={problemVisual.background}
+                foreground={problemVisual.foreground}
+                variant="landscape"
+                imageFocus={
+                  problem.problem_type === 'Water Issue' ? 'bottom' : 'center'
+                }
+              />
+              <View style={styles.reportContent}>
+                <View
+                  testID="problem-card-heading"
+                  style={[
+                    styles.reportHeading,
+                    (compactCards || !!problem.syncStatus) &&
+                      styles.stackedHeading,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.problemType,
+                      (compactCards || !!problem.syncStatus) &&
+                        styles.stackedTitle,
+                    ]}
+                  >
+                    {problem.problem_type}
+                  </Text>
+                  <Text style={styles.dateText}>
+                    {formatDate(problem.observed_date)}
+                  </Text>
+                  {problem.syncStatus ? (
+                    <StatusLabel
+                      label={
+                        problem.syncStatus === 'failed'
+                          ? 'Sync failed'
+                          : problem.syncStatus === 'syncing'
+                          ? 'Syncing'
+                          : 'Pending sync'
+                      }
+                      tone={problem.syncStatus === 'failed' ? 'amber' : 'green'}
+                    />
+                  ) : null}
+                </View>
+                <View style={styles.contextRows}>
+                  <View style={styles.contextRow}>
+                    <MapPin color={colors.sageDark} size={14} strokeWidth={2} />
+                    <Text style={styles.details}>
+                      {farmNames.get(problem.farm_id) ?? 'Farm unavailable'}
+                    </Text>
+                  </View>
+                  <View style={styles.contextRow}>
+                    <Sprout color={colors.sageDark} size={14} strokeWidth={2} />
+                    <Text style={styles.cropContext}>
+                      {cropNames.get(problem.crop_id) ?? 'Crop unavailable'}
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.labels}>
+                  <StatusLabel label={problem.severity} variant="problem" />
+                  <StatusLabel label={problem.status} variant="problem" />
+                </View>
+                <Text numberOfLines={4} style={styles.description}>
+                  {problem.description}
+                </Text>
+                <View style={styles.rowActions}>
+                  <IconActionButton
+                    label={`Edit ${problem.problem_type} report`}
+                    action="edit"
+                    variant="quiet"
+                    disabled={isMutationInProgress}
+                    onPress={() => openEditForm(problem)}
+                  />
+                  <IconActionButton
+                    label={`Delete ${problem.problem_type} report`}
+                    action="delete"
+                    variant="quiet"
+                    disabled={isMutationInProgress}
+                    loading={deletingProblemId === problem.id}
+                    onPress={() => confirmDelete(problem)}
+                  />
+                </View>
+              </View>
+            </View>
+          </RecordListRow>
+        );
+      }}
       keyboardShouldPersistTaps="handled"
     >
       <CachedDataNotice visible={showingSavedData} variant="prominent" />
@@ -550,7 +776,7 @@ function ProblemsScreen() {
       ) : null}
       <View style={styles.sectionHeading}>
         <View style={styles.collectionHeading}>
-          <SectionHeading title="Field reports" />
+          <Text style={styles.collectionTitle}>Field reports</Text>
           <View style={styles.countSummary}>
             {isLoading && problems.length === 0 ? (
               <Text style={styles.countLabel}>Loading reports</Text>
@@ -565,6 +791,7 @@ function ProblemsScreen() {
           </View>
         </View>
         <Pressable
+          cssInterop={false}
           accessibilityRole="button"
           accessibilityLabel={
             isFormOpen ? 'Cancel problem form' : 'Add problem report'
@@ -614,14 +841,14 @@ function ProblemsScreen() {
       ) : null}
 
       {isFormOpen ? (
-        <View className="mb-6 overflow-hidden rounded-[30px] border border-white/90 bg-white/85 p-5 shadow-md">
-          <View className="-mx-5 -mt-5 mb-5 flex-row items-center gap-3 bg-forest p-5">
+        <View className="mb-6 overflow-hidden rounded-[24px] border border-line/60 bg-surface p-5">
+          <View className="-mx-5 -mt-5 mb-5 flex-row items-center gap-3 bg-primary-soft/60 p-5">
             <FeatureIcon icon={Bug} />
             <View style={styles.formHeadingText}>
-              <Text className="text-base font-bold text-white">
+              <Text className="text-base font-bold text-forest">
                 {editingProblemId ? 'Edit field report' : 'Report a problem'}
               </Text>
-              <Text className="mt-1 text-xs leading-5 text-white/70">
+              <Text className="mt-1 text-xs leading-5 text-muted">
                 Capture what you observed and where it affects a crop.
               </Text>
             </View>
@@ -635,6 +862,7 @@ function ProblemsScreen() {
             <Text style={styles.fieldLabel}>Farm *</Text>
             <View style={styles.selector}>
               <FarmSelector
+                disabled={isMutationInProgress}
                 farms={farms}
                 selectedFarmId={formValues.farmId}
                 onSelect={selectFarm}
@@ -648,6 +876,7 @@ function ProblemsScreen() {
             </View>
             {formValues.farmId ? (
               <RequiredCropSelector
+                disabled={isMutationInProgress}
                 crops={cropsForSelectedFarm}
                 selectedCropId={formValues.cropId}
                 onSelect={cropId => updateFormValue('cropId', cropId)}
@@ -756,6 +985,7 @@ function ProblemsScreen() {
           ) : null}
 
           <Pressable
+            cssInterop={false}
             accessibilityRole="button"
             accessibilityLabel={
               editingProblemId
@@ -800,7 +1030,7 @@ function ProblemsScreen() {
             <Text style={styles.outlineButtonText}>Try again</Text>
           </Pressable>
         </View>
-      ) : farms.length === 0 ? (
+      ) : farms.length === 0 && problems.length === 0 ? (
         <View style={styles.emptyState}>
           <EmptyState
             title="Add a farm before reporting crop problems"
@@ -825,10 +1055,7 @@ function ProblemsScreen() {
       ) : (
         <>
           <View style={styles.filterHeader}>
-            <View>
-              <Text style={styles.filterEyebrow}>REPORT STATUS</Text>
-              <Text style={styles.filterTitle}>Focus your field review</Text>
-            </View>
+            <Text style={styles.filterEyebrow}>REPORT STATUS</Text>
             <Text style={styles.visibleCount}>
               {visibleProblems.length} shown
             </Text>
@@ -836,6 +1063,7 @@ function ProblemsScreen() {
           <View style={styles.filterOptions}>
             {STATUS_FILTERS.map(filter => (
               <Pressable
+                cssInterop={false}
                 key={filter}
                 accessibilityRole="button"
                 accessibilityLabel={`Filter reports ${filter}`}
@@ -872,107 +1100,7 @@ function ProblemsScreen() {
               title={`No ${statusFilter.toLowerCase()} reports`}
               description="Choose another status filter to see your reports."
             />
-          ) : (
-            <RecordList variant="cards">
-              {visibleProblems.map((problem, index) => (
-                <RecordListRow
-                  key={problem.id}
-                  isLast={index === visibleProblems.length - 1}
-                  variant="problem"
-                >
-                  <View style={styles.reportCard}>
-                    {(() => {
-                      const ProblemIcon = problemIcons[problem.problem_type];
-                      return (
-                        <FeatureIcon
-                          icon={ProblemIcon}
-                          size={42}
-                          iconSize={20}
-                        />
-                      );
-                    })()}
-                    <View style={styles.reportContent}>
-                      <View style={styles.reportHeading}>
-                        <Text style={styles.problemType}>
-                          {problem.problem_type}
-                        </Text>
-                        <Text style={styles.dateText}>
-                          {formatDate(problem.observed_date)}
-                        </Text>
-                        {problem.syncStatus ? (
-                          <StatusLabel
-                            label={
-                              problem.syncStatus === 'failed'
-                                ? 'Sync failed'
-                                : problem.syncStatus === 'syncing'
-                                ? 'Syncing'
-                                : 'Pending sync'
-                            }
-                            tone={
-                              problem.syncStatus === 'failed'
-                                ? 'amber'
-                                : 'green'
-                            }
-                          />
-                        ) : null}
-                      </View>
-                      <View style={styles.contextRows}>
-                        <View style={styles.contextRow}>
-                          <MapPin
-                            color={colors.sageDark}
-                            size={14}
-                            strokeWidth={2}
-                          />
-                          <Text style={styles.details}>
-                            {farmNames.get(problem.farm_id) ??
-                              'Farm unavailable'}
-                          </Text>
-                        </View>
-                        <View style={styles.contextRow}>
-                          <Sprout
-                            color={colors.sageDark}
-                            size={14}
-                            strokeWidth={2}
-                          />
-                          <Text style={styles.cropContext}>
-                            {cropNames.get(problem.crop_id) ??
-                              'Crop unavailable'}
-                          </Text>
-                        </View>
-                      </View>
-                      <View style={styles.labels}>
-                        <StatusLabel
-                          label={problem.severity}
-                          variant="problem"
-                        />
-                        <StatusLabel label={problem.status} variant="problem" />
-                      </View>
-                      <Text numberOfLines={4} style={styles.description}>
-                        {problem.description}
-                      </Text>
-                      <View style={styles.rowActions}>
-                        <IconActionButton
-                          label={`Edit ${problem.problem_type} report`}
-                          action="edit"
-                          variant="farm"
-                          disabled={isMutationInProgress}
-                          onPress={() => openEditForm(problem)}
-                        />
-                        <IconActionButton
-                          label={`Delete ${problem.problem_type} report`}
-                          action="delete"
-                          variant="farm"
-                          disabled={isMutationInProgress}
-                          loading={deletingProblemId === problem.id}
-                          onPress={() => confirmDelete(problem)}
-                        />
-                      </View>
-                    </View>
-                  </View>
-                </RecordListRow>
-              ))}
-            </RecordList>
-          )}
+          ) : null}
         </>
       )}
     </ScreenLayout>
@@ -1005,6 +1133,7 @@ function OptionButtons<T extends string>({
         const OptionIcon = iconForOption?.(option);
         return (
           <Pressable
+            cssInterop={false}
             key={option}
             accessibilityRole="button"
             accessibilityLabel={`${accessibilityPrefix} ${option}`}
@@ -1075,6 +1204,14 @@ function OptionButtons<T extends string>({
 }
 
 const styles = StyleSheet.create({
+  stackedHeading: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
+  stackedTitle: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    alignSelf: 'stretch',
+  },
+
   sectionHeading: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1085,18 +1222,24 @@ const styles = StyleSheet.create({
   collectionHeading: {
     flex: 1,
   },
+  collectionTitle: {
+    color: colors.forest,
+    fontSize: typography.body,
+    fontWeight: '700',
+  },
   countSummary: {
     flexDirection: 'row',
     alignItems: 'baseline',
     gap: spacing.xs,
-    marginTop: -spacing.sm,
+    marginTop: spacing.xs,
   },
   countValue: {
     color: colors.primary,
-    fontSize: typography.subtitle,
+    fontSize: typography.caption,
     fontWeight: '700',
   },
   countLabel: {
+    flexShrink: 1,
     color: colors.textMuted,
     fontSize: typography.caption,
   },
@@ -1106,7 +1249,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
-    borderRadius: radii.lg,
+    borderRadius: radii.pill,
     backgroundColor: colors.primary,
     shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 4 },
@@ -1384,13 +1527,12 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     justifyContent: 'space-between',
     gap: spacing.md,
-    marginTop: spacing.xl,
-    marginBottom: spacing.md,
+    marginTop: spacing.sm,
+    marginBottom: spacing.sm,
   },
   filterEyebrow: {
-    marginBottom: spacing.xs,
     color: colors.sageDark,
-    fontSize: typography.caption,
+    fontSize: 10,
     fontWeight: '700',
     letterSpacing: 0.9,
   },
@@ -1410,19 +1552,16 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   filterOption: {
-    minHeight: 42,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
+    gap: 6,
     justifyContent: 'center',
-    paddingHorizontal: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    backgroundColor: colors.surface,
+    paddingHorizontal: 10,
+    borderRadius: radii.pill,
+    backgroundColor: colors.surfaceMuted,
   },
   filterSelected: {
-    borderColor: colors.forest,
     backgroundColor: colors.forest,
   },
   filterText: {
@@ -1445,24 +1584,21 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   reportCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.md,
+    alignItems: 'stretch',
   },
   reportContent: {
-    flex: 1,
     minWidth: 0,
+    padding: spacing.lg,
   },
   reportHeading: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
-    minHeight: 42,
   },
   problemType: {
     flex: 1,
-    color: colors.text,
+    color: colors.forestDeep,
     fontSize: typography.subtitle,
     fontWeight: '700',
     lineHeight: 24,
@@ -1470,14 +1606,11 @@ const styles = StyleSheet.create({
   dateText: {
     color: colors.textMuted,
     fontSize: typography.caption,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   contextRows: {
-    gap: spacing.xs,
+    gap: 6,
     marginTop: spacing.sm,
-    paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
   },
   contextRow: {
     flexDirection: 'row',
@@ -1488,28 +1621,24 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.sm,
-    marginTop: spacing.md,
+    marginTop: spacing.sm,
   },
   details: {
     flex: 1,
-    color: colors.primary,
-    fontSize: typography.small,
-    lineHeight: 20,
-    fontWeight: '600',
+    color: colors.textMuted,
+    fontSize: typography.caption,
+    lineHeight: 18,
+    fontWeight: '500',
   },
   cropContext: {
     flex: 1,
-    color: colors.text,
-    fontSize: typography.small,
-    lineHeight: 20,
-    fontWeight: '600',
+    color: colors.textMuted,
+    fontSize: typography.caption,
+    lineHeight: 18,
+    fontWeight: '500',
   },
   description: {
     marginTop: spacing.md,
-    padding: spacing.md,
-    borderLeftWidth: 2,
-    borderLeftColor: colors.sageDark,
-    backgroundColor: '#F8F9F6',
     color: colors.text,
     fontSize: typography.small,
     lineHeight: 21,
@@ -1517,9 +1646,10 @@ const styles = StyleSheet.create({
   rowActions: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
-    gap: spacing.sm,
-    marginTop: spacing.md,
-    paddingTop: spacing.md,
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    marginTop: spacing.sm,
+    paddingTop: spacing.xs,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
   },

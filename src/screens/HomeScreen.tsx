@@ -1,35 +1,28 @@
+import WeatherAttribution from '../components/WeatherAttribution';
+import PhotoBackground from '../components/PhotoBackground';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ImageBackground,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import {
-  ArrowRight,
-  Bug,
-  ClipboardList,
-  Cloud,
-  CloudOff,
-  CloudDrizzle,
-  CloudLightning,
-  CloudRain,
-  CloudUpload,
-  Droplets,
-  Leaf,
-  Wind,
-  CloudSun,
-  Map as MapIcon,
-  MapPin,
-  RefreshCw,
-  Shovel,
-  Sprout,
-  Sun,
-  Tractor,
-  Wheat,
-} from 'lucide-react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import ArrowRight from 'lucide-react-native/icons/arrow-right';
+import Bug from 'lucide-react-native/icons/bug';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import Cloud from 'lucide-react-native/icons/cloud';
+import CloudOff from 'lucide-react-native/icons/cloud-off';
+import CloudDrizzle from 'lucide-react-native/icons/cloud-drizzle';
+import CloudLightning from 'lucide-react-native/icons/cloud-lightning';
+import CloudRain from 'lucide-react-native/icons/cloud-rain';
+import CloudUpload from 'lucide-react-native/icons/cloud-upload';
+import Droplets from 'lucide-react-native/icons/droplets';
+import Leaf from 'lucide-react-native/icons/leaf';
+import Wind from 'lucide-react-native/icons/wind';
+import CloudSun from 'lucide-react-native/icons/cloud-sun';
+import MapIcon from 'lucide-react-native/icons/map';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
+import Shovel from 'lucide-react-native/icons/shovel';
+import Sprout from 'lucide-react-native/icons/sprout';
+import Sun from 'lucide-react-native/icons/sun';
+import Tractor from 'lucide-react-native/icons/tractor';
+import Wheat from 'lucide-react-native/icons/wheat';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -127,6 +120,7 @@ function HomeScreen() {
     cropProblems: [],
   });
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshingDashboard, setIsRefreshingDashboard] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showingSavedData, setShowingSavedData] = useState(false);
   const [partialDataWarning, setPartialDataWarning] = useState(false);
@@ -136,10 +130,21 @@ function HomeScreen() {
     activities: EMPTY_SYNC_COUNT,
     cropProblems: EMPTY_SYNC_COUNT,
   });
+  const [loadedResources, setLoadedResources] = useState({
+    farms: false,
+    crops: false,
+    activities: false,
+    cropProblems: false,
+  });
   const hasLoadedRef = useRef(false);
+  const loadAttemptRef = useRef(0);
 
-  const loadDashboard = useCallback(async (isActive: () => boolean) => {
+  const loadDashboard = useCallback(async (isScreenActive: () => boolean) => {
+    const attempt = ++loadAttemptRef.current;
+    const isActive = () =>
+      isScreenActive() && attempt === loadAttemptRef.current;
     setIsLoading(!hasLoadedRef.current);
+    setIsRefreshingDashboard(true);
     setLoadError(null);
     setShowingSavedData(false);
     setPartialDataWarning(false);
@@ -155,6 +160,7 @@ function HomeScreen() {
               hasUsableData = true;
               if (isActive()) {
                 hasLoadedRef.current = true;
+                setLoadedResources(current => ({ ...current, farms: true }));
                 setDashboard(current => ({ ...current, farms: cached.data }));
                 setSyncSummary(current => ({
                   ...current,
@@ -173,6 +179,7 @@ function HomeScreen() {
             hasUsableData = true;
             if (isActive()) {
               hasLoadedRef.current = true;
+              setLoadedResources(current => ({ ...current, farms: true }));
               setDashboard(current => ({ ...current, farms: result.data }));
               setSyncSummary(current => ({
                 ...current,
@@ -195,6 +202,7 @@ function HomeScreen() {
               hasUsableData = true;
               if (isActive()) {
                 hasLoadedRef.current = true;
+                setLoadedResources(current => ({ ...current, crops: true }));
                 setDashboard(current => ({ ...current, crops: cached.data }));
                 setSyncSummary(current => ({
                   ...current,
@@ -213,6 +221,7 @@ function HomeScreen() {
             hasUsableData = true;
             if (isActive()) {
               hasLoadedRef.current = true;
+              setLoadedResources(current => ({ ...current, crops: true }));
               setDashboard(current => ({ ...current, crops: result.data }));
               setSyncSummary(current => ({
                 ...current,
@@ -235,6 +244,10 @@ function HomeScreen() {
               hasUsableData = true;
               if (isActive()) {
                 hasLoadedRef.current = true;
+                setLoadedResources(current => ({
+                  ...current,
+                  activities: true,
+                }));
                 setDashboard(current => ({
                   ...current,
                   activities: cached.data,
@@ -256,6 +269,7 @@ function HomeScreen() {
             hasUsableData = true;
             if (isActive()) {
               hasLoadedRef.current = true;
+              setLoadedResources(current => ({ ...current, activities: true }));
               setDashboard(current => ({
                 ...current,
                 activities: result.data,
@@ -281,6 +295,10 @@ function HomeScreen() {
               hasUsableData = true;
               if (isActive()) {
                 hasLoadedRef.current = true;
+                setLoadedResources(current => ({
+                  ...current,
+                  cropProblems: true,
+                }));
                 setDashboard(current => ({
                   ...current,
                   cropProblems: cached.data,
@@ -302,6 +320,10 @@ function HomeScreen() {
             hasUsableData = true;
             if (isActive()) {
               hasLoadedRef.current = true;
+              setLoadedResources(current => ({
+                ...current,
+                cropProblems: true,
+              }));
               setDashboard(current => ({
                 ...current,
                 cropProblems: result.data,
@@ -387,6 +409,7 @@ function HomeScreen() {
     } finally {
       if (isActive()) {
         setIsLoading(false);
+        setIsRefreshingDashboard(false);
       }
     }
   }, []);
@@ -398,6 +421,7 @@ function HomeScreen() {
 
       return () => {
         isActive = false;
+        loadAttemptRef.current += 1;
       };
     }, [loadDashboard]),
   );
@@ -431,14 +455,13 @@ function HomeScreen() {
     : partialDataWarning
     ? 'Some records need a refresh'
     : 'Records up to date';
-  const overviewValuesLoaded = hasLoadedRef.current;
   const locationLabel = dashboard.farms[0]
     ? `${dashboard.farms[0].municipality}, Bohol`
     : 'Your farms in Bohol';
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <ImageBackground
+      <PhotoBackground
         source={require('../assets/auth/auth-entry-bohol-rice-fields.jpg')}
         resizeMode="cover"
         style={styles.background}
@@ -503,7 +526,8 @@ function HomeScreen() {
 
           <HomeWeatherSummary
             farm={dashboard.farms[0] ?? null}
-            isFarmLoading={isLoading && !overviewValuesLoaded}
+            isFarmLoading={!loadedResources.farms && isRefreshingDashboard}
+            hasFarmData={loadedResources.farms}
             onOpen={() => navigation.navigate('More', { screen: 'Weather' })}
           />
 
@@ -523,22 +547,28 @@ function HomeScreen() {
           >
             <SummaryValue
               label="Farms"
-              value={overviewValuesLoaded ? dashboard.farms.length : '—'}
+              value={loadedResources.farms ? dashboard.farms.length : '—'}
               icon={Tractor}
             />
             <SummaryValue
               label="Crops"
-              value={overviewValuesLoaded ? dashboard.crops.length : '—'}
+              value={loadedResources.crops ? dashboard.crops.length : '—'}
               icon={Sprout}
             />
             <SummaryValue
               label="Activities"
-              value={overviewValuesLoaded ? dashboard.activities.length : '—'}
+              value={
+                loadedResources.activities ? dashboard.activities.length : '—'
+              }
               icon={ClipboardList}
             />
             <SummaryValue
               label="Crop problems"
-              value={overviewValuesLoaded ? dashboard.cropProblems.length : '—'}
+              value={
+                loadedResources.cropProblems
+                  ? dashboard.cropProblems.length
+                  : '—'
+              }
               icon={Bug}
               alert={dashboard.cropProblems.some(
                 problem => problem.status !== 'Resolved',
@@ -560,6 +590,7 @@ function HomeScreen() {
                 {loadError}
               </Text>
               <Pressable
+                cssInterop={false}
                 accessibilityRole="button"
                 onPress={() => loadDashboard(() => true)}
                 style={({ pressed }) => [
@@ -590,8 +621,10 @@ function HomeScreen() {
             {dashboard.activities.length === 0 ? (
               <View style={styles.emptyActivity}>
                 <Text style={styles.emptyActivityText}>
-                  {isLoading && !overviewValuesLoaded
-                    ? 'Finding your latest field notes…'
+                  {!loadedResources.activities
+                    ? isRefreshingDashboard
+                      ? 'Finding your latest field notes…'
+                      : 'Activity records are unavailable. Reopen Home to retry.'
                     : 'No activities recorded yet.'}
                 </Text>
               </View>
@@ -713,7 +746,7 @@ function HomeScreen() {
             </ScrollView>
           </View>
         </ScrollView>
-      </ImageBackground>
+      </PhotoBackground>
     </SafeAreaView>
   );
 }
@@ -721,10 +754,12 @@ function HomeScreen() {
 function HomeWeatherSummary({
   farm,
   isFarmLoading,
+  hasFarmData,
   onOpen,
 }: {
   farm: FarmRecord | null;
   isFarmLoading: boolean;
+  hasFarmData: boolean;
   onOpen: () => void;
 }) {
   const [storedWeather, setStoredWeather] = useState<{
@@ -734,6 +769,7 @@ function HomeWeatherSummary({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const lastWeatherRefreshRef = useRef(0);
   const municipality = farm?.municipality;
   const coordinates = useMemo(
     () => (municipality ? getBoholCoordinates(municipality) : null),
@@ -758,7 +794,10 @@ function HomeWeatherSummary({
     const controller = new AbortController();
     setIsLoading(true);
     setError(null);
-    getFarmWeather(coordinates, controller.signal, requestKey)
+    const maxAgeMs =
+      lastWeatherRefreshRef.current === refreshVersion ? 5 * 60_000 : 0;
+    lastWeatherRefreshRef.current = refreshVersion;
+    getFarmWeather(coordinates, controller.signal, requestKey, maxAgeMs)
       .then(data => {
         if (isActive) {
           setStoredWeather({ key: requestKey, data });
@@ -806,6 +845,7 @@ function HomeWeatherSummary({
           </View>
         </View>
         <Pressable
+          cssInterop={false}
           accessibilityRole="button"
           accessibilityLabel="Open local weather"
           onPress={onOpen}
@@ -854,6 +894,8 @@ function HomeWeatherSummary({
                     : 'Getting the latest local conditions…'
                   : isFarmLoading
                   ? 'Finding your Bohol farm records…'
+                  : !hasFarmData
+                  ? 'Farm records are unavailable. Reopen Home to retry.'
                   : 'Add a farm to see its local conditions.'}
               </Text>
             </>
@@ -894,6 +936,7 @@ function HomeWeatherSummary({
               : 'Couldn’t load the forecast'}
           </Text>
           <Pressable
+            cssInterop={false}
             accessibilityRole="button"
             accessibilityLabel="Retry local weather"
             onPress={() => setRefreshVersion(current => current + 1)}
@@ -908,6 +951,7 @@ function HomeWeatherSummary({
       ) : null}
 
       <Pressable
+        cssInterop={false}
         accessibilityRole="button"
         accessibilityLabel="View detailed weather"
         onPress={onOpen}
@@ -919,6 +963,7 @@ function HomeWeatherSummary({
         <Text style={styles.weatherFooterText}>OPEN FIVE-DAY FORECAST</Text>
         <ArrowRight color="#D8E9BB" size={14} />
       </Pressable>
+      {weather ? <WeatherAttribution dark /> : null}
     </View>
   );
 }

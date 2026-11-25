@@ -116,8 +116,9 @@ test('requests the Sierra Bullones forecast in Philippine time', async () => {
   expect(query.get('daily')).toBe(
     'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,sunrise,sunset',
   );
-  expect((await getFarmWeather({ latitude: 9.8077, longitude: 124.2915 })).daily)
-    .toHaveLength(5);
+  expect(
+    (await getFarmWeather({ latitude: 9.8077, longitude: 124.2915 })).daily,
+  ).toHaveLength(5);
 });
 
 test('rejects unsuccessful and malformed weather responses', async () => {
@@ -173,7 +174,9 @@ test('accepts longer forecasts and returns exactly the first five days', async (
 
   const result = await getFarmWeather({ latitude: 9.826, longitude: 124.2 });
   expect(result.daily).toHaveLength(5);
-  expect(result.daily.map(day => day.date)).toEqual(payload.daily.time.slice(0, 5));
+  expect(result.daily.map(day => day.date)).toEqual(
+    payload.daily.time.slice(0, 5),
+  );
 });
 
 test('reports network failures with the underlying reason', async () => {
@@ -228,6 +231,120 @@ test('deduplicates simultaneous requests for the same location key', async () =>
 
   expect(results[0].daily).toHaveLength(5);
   expect(results[1]).toBe(results[0]);
+});
+
+test('cancelling one subscriber does not abort another screen sharing weather', async () => {
+  let complete!: (response: Response) => void;
+  let sharedSignal!: AbortSignal;
+  jest.spyOn(globalThis, 'fetch').mockImplementation((_, options) => {
+    sharedSignal = options!.signal as AbortSignal;
+    return new Promise(resolve => {
+      complete = resolve;
+    });
+  });
+  const first = new AbortController();
+  const second = new AbortController();
+  const coordinates = { latitude: 9.826, longitude: 124.2 };
+  const home = getFarmWeather(coordinates, first.signal, 'shared-screen');
+  const weather = getFarmWeather(coordinates, second.signal, 'shared-screen');
+  const cancelled = home.catch(error => error);
+  first.abort();
+  await expect(cancelled).resolves.toMatchObject({ name: 'AbortError' });
+
+  expect(sharedSignal.aborted).toBe(false);
+  complete({ ok: true, json: async () => makeOpenMeteoResponse() } as Response);
+  expect((await weather).daily).toHaveLength(5);
+});
+
+test('aborts network work when the last weather subscriber leaves', async () => {
+  let sharedSignal!: AbortSignal;
+  jest.spyOn(globalThis, 'fetch').mockImplementation((_, options) => {
+    sharedSignal = options!.signal as AbortSignal;
+    return new Promise((resolveUnused, reject) => {
+      sharedSignal.addEventListener(
+        'abort',
+        () => reject(new Error('Aborted')),
+        { once: true },
+      );
+    });
+  });
+  const caller = new AbortController();
+  const result = getFarmWeather(
+    { latitude: 9.826, longitude: 124.2 },
+    caller.signal,
+    'last-subscriber',
+  );
+  const cancelled = result.catch(error => error);
+  caller.abort();
+  await expect(cancelled).resolves.toMatchObject({
+    name: 'AbortError',
+  });
+
+  expect(sharedSignal.aborted).toBe(true);
+});
+
+test('reuses recent weather, supports explicit refresh, and expires after five minutes', async () => {
+  jest.useFakeTimers({ now: new Date('2026-11-24T04:00:00Z') });
+  try {
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(
+      async () =>
+        ({
+          ok: true,
+          json: async () => makeOpenMeteoResponse(),
+        } as Response),
+    );
+    const coordinates = { latitude: 9.826, longitude: 124.2 };
+    const first = await getFarmWeather(
+      coordinates,
+      undefined,
+      'cache-expiry',
+      300000,
+    );
+    expect(
+      await getFarmWeather(coordinates, undefined, 'cache-expiry', 300000),
+    ).toBe(first);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await getFarmWeather(coordinates, undefined, 'cache-expiry', 0);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    jest.advanceTimersByTime(300001);
+    await getFarmWeather(coordinates, undefined, 'cache-expiry', 300000);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('keeps the request timeout active while reading the response body', async () => {
+  jest.useFakeTimers();
+  try {
+    jest.spyOn(globalThis, 'fetch').mockImplementation(
+      async (_, options) =>
+        ({
+          ok: true,
+          json: () =>
+            new Promise((resolveUnused, reject) => {
+              options!.signal!.addEventListener(
+                'abort',
+                () => reject(new Error('Aborted')),
+                { once: true },
+              );
+            }),
+        } as Response),
+    );
+    const request = getFarmWeather(
+      { latitude: 9.826, longitude: 124.2 },
+      undefined,
+      'body-timeout',
+    );
+    const timedOut = request.catch(error => error);
+    await jest.advanceTimersByTimeAsync(15000);
+    await expect(timedOut).resolves.toMatchObject({
+      message: expect.stringContaining('Weather request timed out'),
+    });
+    expect(jest.getTimerCount()).toBe(0);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test('uses the Sierra Bullones municipality coordinates', () => {

@@ -5,7 +5,8 @@ import {
   Text,
   View,
 } from 'react-native';
-import { CloudOff, CloudUpload } from 'lucide-react-native';
+import CloudOff from 'lucide-react-native/icons/cloud-off';
+import CloudUpload from 'lucide-react-native/icons/cloud-upload';
 import { colors, radii, spacing, typography } from '../constants/theme';
 
 type SyncNoticeProps = {
@@ -67,6 +68,7 @@ function SyncNotice({
         ) : null}
       </View>
       <Pressable
+        cssInterop={false}
         accessibilityRole="button"
         accessibilityLabel={`Sync ${itemLabel} changes`}
         accessibilityState={{ disabled: isSyncing }}

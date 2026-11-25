@@ -1,12 +1,8 @@
-import {
-  ImageBackground,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { LogIn, Sprout, UserRoundPlus } from 'lucide-react-native';
+import PhotoBackground from '../components/PhotoBackground';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import LogIn from 'lucide-react-native/icons/log-in';
+import Sprout from 'lucide-react-native/icons/sprout';
+import UserRoundPlus from 'lucide-react-native/icons/user-round-plus';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radii, spacing } from '../constants/theme';
 
@@ -26,7 +22,7 @@ function AuthEntryScreen({
   const isWelcome = mode === 'welcome';
 
   return (
-    <ImageBackground
+    <PhotoBackground
       source={require('../assets/auth/auth-entry-bohol-rice-fields.jpg')}
       resizeMode="cover"
       style={styles.background}
@@ -76,6 +72,7 @@ function AuthEntryScreen({
 
           <View style={styles.actions}>
             <Pressable
+              cssInterop={false}
               accessibilityRole="button"
               accessibilityLabel="Log In"
               onPress={onOpenLogin}
@@ -85,11 +82,15 @@ function AuthEntryScreen({
               ]}
             >
               <LogIn color={colors.surface} size={20} strokeWidth={2.4} />
-              <Text className="text-base font-extrabold text-white">
+              <Text
+                style={styles.actionText}
+                className="text-base font-extrabold text-white"
+              >
                 Log in to my farm records
               </Text>
             </Pressable>
             <Pressable
+              cssInterop={false}
               accessibilityRole="button"
               accessibilityLabel="Sign Up / Create account"
               onPress={onOpenRegister}
@@ -103,7 +104,10 @@ function AuthEntryScreen({
                 size={21}
                 strokeWidth={2.2}
               />
-              <Text className="text-base font-extrabold text-forest">
+              <Text
+                style={styles.actionText}
+                className="text-base font-extrabold text-forest"
+              >
                 Create my AgriTrack account
               </Text>
             </Pressable>
@@ -113,7 +117,7 @@ function AuthEntryScreen({
           </View>
         </ScrollView>
       </SafeAreaView>
-    </ImageBackground>
+    </PhotoBackground>
   );
 }
 
@@ -180,6 +184,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.45)',
     borderRadius: radii.xl,
@@ -197,10 +202,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.84)',
     borderRadius: radii.xl,
     backgroundColor: 'rgba(247,242,230,0.94)',
+  },
+  actionText: {
+    flexShrink: 1,
+    textAlign: 'center',
   },
   primaryPressed: {
     backgroundColor: colors.forestDeep,

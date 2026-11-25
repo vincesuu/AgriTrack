@@ -92,13 +92,12 @@ beforeEach(async () => {
     query.select.mockReturnValue(query);
     query.single.mockResolvedValue({ data: crop, error: null });
   }
+  farmQuery.single.mockResolvedValue({ data: farm, error: null });
   setSessionUser('user-a');
-  jest.mocked(supabase.from).mockImplementation(
-    (table: string) => {
-      requestedTables.push(table);
-      return (table === 'farms' ? farmQuery : cropQuery) as never;
-    },
-  );
+  jest.mocked(supabase.from).mockImplementation((table: string) => {
+    requestedTables.push(table);
+    return (table === 'farms' ? farmQuery : cropQuery) as never;
+  });
 });
 
 it('syncs a Crop create for an already-synced Farm', async () => {

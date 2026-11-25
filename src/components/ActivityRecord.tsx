@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { ClipboardList } from 'lucide-react-native';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
 import type { LucideIcon } from 'lucide-react-native';
 import FeatureIcon from './FeatureIcon';
 

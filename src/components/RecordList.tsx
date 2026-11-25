@@ -34,9 +34,9 @@ export function RecordListRow({
       : variant === 'crop'
       ? 'overflow-hidden rounded-[24px] border border-sage/55 bg-white/90 p-4 shadow-sm'
       : variant === 'activity'
-      ? 'overflow-hidden rounded-[24px] border border-white/10 bg-forest-deep p-4 shadow-md'
+      ? 'overflow-hidden rounded-[24px] border border-line/60 bg-surface shadow-sm'
       : variant === 'problem'
-      ? 'overflow-hidden rounded-[24px] border border-warning/30 bg-warning-light/40 p-4 shadow-sm'
+      ? 'overflow-hidden rounded-[24px] border border-line/60 bg-surface shadow-sm'
       : 'overflow-hidden rounded-[26px] border border-line bg-surface-muted/50 p-4 shadow-sm';
 
   return (

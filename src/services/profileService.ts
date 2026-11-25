@@ -1,6 +1,7 @@
 import { BOHOL_LOCATIONS } from '../constants/boholLocations';
 import type { BoholLocation } from '../types/bohol';
 import { supabase } from './supabase';
+import { getLocalAuthenticatedUserId } from './farmService';
 
 export type FarmerProfile = {
   full_name: string | null;
@@ -16,11 +17,9 @@ export type UpdateFarmerProfileInput = {
 };
 
 async function getAuthenticatedUserId(): Promise<string> {
-  const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user) {
-    throw new Error('Please sign in again to manage your profile.');
-  }
-  return data.user.id;
+  return getLocalAuthenticatedUserId(
+    'Please sign in again to manage your profile.',
+  );
 }
 
 function toFarmerProfile(data: {
@@ -72,7 +71,9 @@ export async function updateFarmerProfile(
     .single();
 
   if (error || !data) {
-    throw new Error('Could not save your profile. Please check the details and try again.');
+    throw new Error(
+      'Could not save your profile. Please check the details and try again.',
+    );
   }
 
   return toFarmerProfile(data);

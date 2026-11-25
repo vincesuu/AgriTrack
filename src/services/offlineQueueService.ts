@@ -2,10 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { CreateCropInput, Crop } from '../types/crop';
 import type { CreateFarmInput, FarmRecord } from '../types/farm';
 import type { Activity, CreateActivityInput } from '../types/activity';
-import type {
-  CreateCropProblemInput,
-  CropProblem,
-} from '../types/cropProblem';
+import type { CreateCropProblemInput, CropProblem } from '../types/cropProblem';
 import {
   isActivityRecordData,
   isCropRecordData,
@@ -13,11 +10,15 @@ import {
   isFarmRecordData,
 } from '../utils/cacheValidators';
 import { createUuidV4 } from '../utils/uuid';
+import { withStorageLock } from './storageLock';
+import { reconcileParentDeletionCache } from './parentDeletionCache';
 
 export type SyncState = 'pending' | 'syncing' | 'failed';
 export type FarmSyncState = SyncState;
 
-type OperationBase<Entity extends 'farm' | 'crop' | 'activity' | 'cropProblem'> = {
+type OperationBase<
+  Entity extends 'farm' | 'crop' | 'activity' | 'cropProblem',
+> = {
   operationId: string;
   userId: string;
   entity: Entity;
@@ -168,10 +169,7 @@ function isQueueOperation(
   }
 
   if (operation.entity === 'farm') {
-    if (
-      operation.operation === 'create' ||
-      operation.operation === 'update'
-    ) {
+    if (operation.operation === 'create' || operation.operation === 'update') {
       return (
         isFarmRecordData(operation.payload) &&
         operation.payload.id === operation.entityId &&
@@ -182,10 +180,7 @@ function isQueueOperation(
   }
 
   if (operation.entity === 'crop') {
-    if (
-      operation.operation === 'create' ||
-      operation.operation === 'update'
-    ) {
+    if (operation.operation === 'create' || operation.operation === 'update') {
       return (
         isCropRecordData(operation.payload) &&
         operation.payload.id === operation.entityId
@@ -195,10 +190,7 @@ function isQueueOperation(
   }
 
   if (operation.entity === 'activity') {
-    if (
-      operation.operation === 'create' ||
-      operation.operation === 'update'
-    ) {
+    if (operation.operation === 'create' || operation.operation === 'update') {
       return (
         isActivityRecordData(operation.payload) &&
         operation.payload.id === operation.entityId
@@ -207,10 +199,7 @@ function isQueueOperation(
     return operation.operation === 'delete';
   }
 
-  if (
-    operation.operation === 'create' ||
-    operation.operation === 'update'
-  ) {
+  if (operation.operation === 'create' || operation.operation === 'update') {
     return (
       isCropProblemRecordData(operation.payload) &&
       operation.payload.id === operation.entityId
@@ -253,7 +242,13 @@ async function readQueueFromStorage(
   }
   return value.map(operation =>
     operation.state === 'syncing'
-      ? { ...operation, state: 'pending', lastError: null }
+      ? {
+          ...operation,
+          state: 'pending',
+          lastError: null,
+          // Older installs marked syncing before recording an attempt count.
+          retryCount: Math.max(1, operation.retryCount),
+        }
       : operation,
   );
 }
@@ -304,11 +299,7 @@ async function writeQueue(
 
 function createOperationBase<
   Entity extends 'farm' | 'crop' | 'activity' | 'cropProblem',
->(
-  userId: string,
-  entity: Entity,
-  entityId: string,
-): OperationBase<Entity> {
+>(userId: string, entity: Entity, entityId: string): OperationBase<Entity> {
   return {
     operationId: createUuidV4(),
     userId,
@@ -416,393 +407,510 @@ export async function getOfflineQueue(
 export async function enqueueFarmCreate(
   userId: string,
   farm: FarmRecord,
+  attempted = false,
 ): Promise<void> {
-  if (farm.owner_id !== userId) {
-    throw new Error('Cannot queue a farm for a different signed-in account.');
-  }
-  const operations = await readQueue(userId);
-  const remaining = operations.filter(
-    operation => operation.entity !== 'farm' || operation.entityId !== farm.id,
-  );
-  const base = createOperationBase(userId, 'farm', farm.id);
-  const createOperation: FarmCreateOperation = {
-    ...base,
-    operation: 'create',
-    payload: farm,
-  };
-  await writeQueue(userId, [...remaining, createOperation]);
+  return withStorageLock(queueKey(userId), async () => {
+    if (farm.owner_id !== userId) {
+      throw new Error('Cannot queue a farm for a different signed-in account.');
+    }
+    const operations = await readQueue(userId);
+    const remaining = operations.filter(
+      operation =>
+        operation.entity !== 'farm' || operation.entityId !== farm.id,
+    );
+    const base = createOperationBase(userId, 'farm', farm.id);
+    const createOperation: FarmCreateOperation = {
+      ...base,
+      retryCount: attempted ? 1 : 0,
+      operation: 'create',
+      payload: farm,
+    };
+    await writeQueue(userId, [...remaining, createOperation]);
+  });
 }
 
 export async function enqueueFarmUpdate(
   userId: string,
   farm: FarmRecord,
 ): Promise<void> {
-  if (farm.owner_id !== userId) {
-    throw new Error('Cannot queue a farm for a different signed-in account.');
-  }
-  const operations = await readQueue(userId);
-  const createOperation = operations.find(
-    (operation): operation is FarmCreateOperation =>
-      operation.entity === 'farm' &&
-      operation.entityId === farm.id &&
-      operation.operation === 'create',
-  );
-  if (createOperation) {
-    const updatedCreate: FarmCreateOperation = {
-      ...createOperation,
-      payload: farm,
-      lastError: null,
-      state: 'pending',
-    };
+  return withStorageLock(queueKey(userId), async () => {
+    if (farm.owner_id !== userId) {
+      throw new Error('Cannot queue a farm for a different signed-in account.');
+    }
+    const operations = await readQueue(userId);
+    const createOperation = operations.find(
+      (operation): operation is FarmCreateOperation =>
+        operation.entity === 'farm' &&
+        operation.entityId === farm.id &&
+        operation.operation === 'create',
+    );
+    if (createOperation) {
+      const updatedCreate: FarmCreateOperation = {
+        ...createOperation,
+        operationId: createUuidV4(),
+        payload: farm,
+        lastError: null,
+        state: 'pending',
+      };
+      await writeQueue(userId, [
+        ...operations.filter(
+          operation =>
+            operation.entity !== 'farm' || operation.entityId !== farm.id,
+        ),
+        updatedCreate,
+      ]);
+      return;
+    }
+
+    const previousUpdate = operations.find(
+      (operation): operation is FarmUpdateOperation =>
+        operation.entity === 'farm' &&
+        operation.entityId === farm.id &&
+        operation.operation === 'update',
+    );
+    const updateOperation: FarmUpdateOperation = previousUpdate
+      ? {
+          ...previousUpdate,
+          operationId: createUuidV4(),
+          payload: farm,
+          state: 'pending',
+          lastError: null,
+        }
+      : {
+          ...createOperationBase(userId, 'farm', farm.id),
+          operation: 'update',
+          payload: farm,
+        };
     await writeQueue(userId, [
       ...operations.filter(
-        operation => operation.entity !== 'farm' || operation.entityId !== farm.id,
+        operation =>
+          operation.entity !== 'farm' ||
+          operation.entityId !== farm.id ||
+          operation.operation !== 'update',
       ),
-      updatedCreate,
+      updateOperation,
     ]);
-    return;
-  }
-
-  const previousUpdate = operations.find(
-    (operation): operation is FarmUpdateOperation =>
-      operation.entity === 'farm' &&
-      operation.entityId === farm.id &&
-      operation.operation === 'update',
-  );
-  const updateOperation: FarmUpdateOperation = previousUpdate
-    ? {
-        ...previousUpdate,
-        payload: farm,
-        state: 'pending',
-        lastError: null,
-      }
-    : {
-        ...createOperationBase(userId, 'farm', farm.id),
-        operation: 'update',
-        payload: farm,
-      };
-  await writeQueue(userId, [
-    ...operations.filter(
-      operation =>
-        operation.entity !== 'farm' ||
-        operation.entityId !== farm.id ||
-        operation.operation !== 'update',
-    ),
-    updateOperation,
-  ]);
+  });
 }
 
 export async function enqueueFarmDelete(
   userId: string,
   farmId: string,
+  confirmedRemoteDelete = false,
 ): Promise<'cancelled-create' | 'queued-delete'> {
-  const operations = await readQueue(userId);
-  const hasCreate = operations.some(
-    operation =>
-      operation.entity === 'farm' &&
-      operation.entityId === farmId &&
-      operation.operation === 'create',
-  );
-  if (hasCreate) {
-    await writeQueue(
-      userId,
-      operations.filter(
+  return withStorageLock(queueKey(userId), async () => {
+    let saved = await readQueue(userId);
+    if (
+      confirmedRemoteDelete &&
+      !saved.some(
         operation =>
-          operation.entity !== 'farm' || operation.entityId !== farmId,
-      ),
+          operation.entity === 'farm' &&
+          operation.entityId === farmId &&
+          operation.operation === 'delete',
+      )
+    ) {
+      saved = [
+        ...saved.filter(
+          operation =>
+            operation.entity !== 'farm' || operation.entityId !== farmId,
+        ),
+        { ...createOperationBase(userId, 'farm', farmId), operation: 'delete' },
+      ];
+      await writeQueue(userId, saved);
+    }
+    await reconcileParentDeletionCache(userId, 'farm', farmId);
+    const operations = saved.filter(
+      operation =>
+        operation.entity === 'farm' ||
+        operation.operation === 'delete' ||
+        operation.payload.farm_id !== farmId,
     );
-    return 'cancelled-create';
-  }
+    const hasCreate = operations.some(
+      operation =>
+        operation.entity === 'farm' &&
+        operation.entityId === farmId &&
+        operation.operation === 'create' &&
+        operation.retryCount === 0,
+    );
+    if (hasCreate) {
+      await writeQueue(
+        userId,
+        operations.filter(
+          operation =>
+            operation.entity !== 'farm' || operation.entityId !== farmId,
+        ),
+      );
+      return 'cancelled-create';
+    }
 
-  const remaining = operations.filter(
-    operation =>
-      operation.entity !== 'farm' ||
-      operation.entityId !== farmId ||
-      operation.operation !== 'update',
-  );
-  const previousDelete = remaining.find(
-    operation =>
-      operation.entity === 'farm' &&
-      operation.entityId === farmId &&
-      operation.operation === 'delete',
-  );
-  if (previousDelete) {
+    const remaining = operations.filter(
+      operation =>
+        operation.entity !== 'farm' ||
+        operation.entityId !== farmId ||
+        (operation.operation !== 'update' && operation.operation !== 'create'),
+    );
+    const previousDelete = remaining.find(
+      operation =>
+        operation.entity === 'farm' &&
+        operation.entityId === farmId &&
+        operation.operation === 'delete',
+    );
+    if (previousDelete) {
+      await writeQueue(userId, remaining);
+      return 'queued-delete';
+    }
+    await writeQueue(userId, [
+      ...remaining,
+      {
+        ...createOperationBase(userId, 'farm', farmId),
+        operation: 'delete',
+      },
+    ]);
     return 'queued-delete';
+  });
+}
+
+function assertParentsNotDeleted(
+  operations: OfflineQueueOperation[],
+  farmId: string,
+  cropId?: string | null,
+): void {
+  if (
+    operations.some(
+      operation =>
+        operation.operation === 'delete' &&
+        ((operation.entity === 'farm' && operation.entityId === farmId) ||
+          (operation.entity === 'crop' && operation.entityId === cropId)),
+    )
+  ) {
+    throw new Error(
+      'The selected farm or crop has a pending deletion. Choose an available record.',
+    );
   }
-  await writeQueue(userId, [
-    ...remaining,
-    {
-      ...createOperationBase(userId, 'farm', farmId),
-      operation: 'delete',
-    },
-  ]);
-  return 'queued-delete';
 }
 
 export async function enqueueCropCreate(
   userId: string,
   crop: Crop,
+  attempted = false,
 ): Promise<void> {
-  const operations = await readQueue(userId);
-  const remaining = operations.filter(
-    operation => operation.entity !== 'crop' || operation.entityId !== crop.id,
-  );
-  await writeQueue(userId, [
-    ...remaining,
-    {
-      ...createOperationBase(userId, 'crop', crop.id),
-      operation: 'create',
-      payload: crop,
-    },
-  ]);
+  return withStorageLock(queueKey(userId), async () => {
+    const operations = await readQueue(userId);
+    assertParentsNotDeleted(operations, crop.farm_id);
+    const remaining = operations.filter(
+      operation =>
+        operation.entity !== 'crop' || operation.entityId !== crop.id,
+    );
+    await writeQueue(userId, [
+      ...remaining,
+      {
+        ...createOperationBase(userId, 'crop', crop.id),
+        retryCount: attempted ? 1 : 0,
+        operation: 'create',
+        payload: crop,
+      },
+    ]);
+  });
 }
 
 export async function enqueueCropUpdate(
   userId: string,
   crop: Crop,
 ): Promise<void> {
-  const operations = await readQueue(userId);
-  const createOperation = operations.find(
-    (operation): operation is CropCreateOperation =>
-      operation.entity === 'crop' &&
-      operation.entityId === crop.id &&
-      operation.operation === 'create',
-  );
-  if (createOperation) {
+  return withStorageLock(queueKey(userId), async () => {
+    const operations = await readQueue(userId);
+    assertParentsNotDeleted(operations, crop.farm_id);
+    const createOperation = operations.find(
+      (operation): operation is CropCreateOperation =>
+        operation.entity === 'crop' &&
+        operation.entityId === crop.id &&
+        operation.operation === 'create',
+    );
+    if (createOperation) {
+      await writeQueue(userId, [
+        ...operations.filter(
+          operation =>
+            operation.entity !== 'crop' || operation.entityId !== crop.id,
+        ),
+        {
+          ...createOperation,
+          operationId: createUuidV4(),
+          payload: crop,
+          state: 'pending',
+          lastError: null,
+        },
+      ]);
+      return;
+    }
+
+    const previousUpdate = operations.find(
+      (operation): operation is CropUpdateOperation =>
+        operation.entity === 'crop' &&
+        operation.entityId === crop.id &&
+        operation.operation === 'update',
+    );
+    const updateOperation: CropUpdateOperation = previousUpdate
+      ? {
+          ...previousUpdate,
+          operationId: createUuidV4(),
+          payload: crop,
+          state: 'pending',
+          lastError: null,
+        }
+      : {
+          ...createOperationBase(userId, 'crop', crop.id),
+          operation: 'update',
+          payload: crop,
+        };
     await writeQueue(userId, [
       ...operations.filter(
-        operation => operation.entity !== 'crop' || operation.entityId !== crop.id,
+        operation =>
+          operation.entity !== 'crop' ||
+          operation.entityId !== crop.id ||
+          operation.operation !== 'update',
       ),
-      {
-        ...createOperation,
-        payload: crop,
-        state: 'pending',
-        lastError: null,
-      },
+      updateOperation,
     ]);
-    return;
-  }
-
-  const previousUpdate = operations.find(
-    (operation): operation is CropUpdateOperation =>
-      operation.entity === 'crop' &&
-      operation.entityId === crop.id &&
-      operation.operation === 'update',
-  );
-  const updateOperation: CropUpdateOperation = previousUpdate
-    ? { ...previousUpdate, payload: crop, state: 'pending', lastError: null }
-    : {
-        ...createOperationBase(userId, 'crop', crop.id),
-        operation: 'update',
-        payload: crop,
-      };
-  await writeQueue(userId, [
-    ...operations.filter(
-      operation =>
-        operation.entity !== 'crop' ||
-        operation.entityId !== crop.id ||
-        operation.operation !== 'update',
-    ),
-    updateOperation,
-  ]);
+  });
 }
 
 export async function enqueueCropDelete(
   userId: string,
   cropId: string,
+  confirmedRemoteDelete = false,
 ): Promise<'cancelled-create' | 'queued-delete'> {
-  const operations = await readQueue(userId);
-  const hasCreate = operations.some(
-    operation =>
-      operation.entity === 'crop' &&
-      operation.entityId === cropId &&
-      operation.operation === 'create',
-  );
-  if (hasCreate) {
-    await writeQueue(
-      userId,
-      operations.filter(
-        operation => operation.entity !== 'crop' || operation.entityId !== cropId,
-      ),
-    );
-    return 'cancelled-create';
-  }
-
-  const remaining = operations.filter(
-    operation =>
-      operation.entity !== 'crop' ||
-      operation.entityId !== cropId ||
-      operation.operation !== 'update',
-  );
-  if (
-    remaining.some(
+  return withStorageLock(queueKey(userId), async () => {
+    let saved = await readQueue(userId);
+    if (
+      confirmedRemoteDelete &&
+      !saved.some(
+        operation =>
+          operation.entity === 'crop' &&
+          operation.entityId === cropId &&
+          operation.operation === 'delete',
+      )
+    ) {
+      saved = [
+        ...saved.filter(
+          operation =>
+            operation.entity !== 'crop' || operation.entityId !== cropId,
+        ),
+        { ...createOperationBase(userId, 'crop', cropId), operation: 'delete' },
+      ];
+      await writeQueue(userId, saved);
+    }
+    await reconcileParentDeletionCache(userId, 'crop', cropId);
+    const operations: OfflineQueueOperation[] = saved
+      .filter(
+        operation =>
+          operation.entity !== 'cropProblem' ||
+          operation.operation === 'delete' ||
+          operation.payload.crop_id !== cropId,
+      )
+      .map(operation =>
+        operation.entity === 'activity' &&
+        operation.operation !== 'delete' &&
+        operation.payload.crop_id === cropId
+          ? {
+              ...operation,
+              operationId: createUuidV4(),
+              state: 'pending' as const,
+              lastError: null,
+              payload: { ...operation.payload, crop_id: null },
+            }
+          : operation,
+      );
+    const hasCreate = operations.some(
       operation =>
         operation.entity === 'crop' &&
         operation.entityId === cropId &&
-        operation.operation === 'delete',
-    )
-  ) {
+        operation.operation === 'create' &&
+        operation.retryCount === 0,
+    );
+    if (hasCreate) {
+      await writeQueue(
+        userId,
+        operations.filter(
+          operation =>
+            operation.entity !== 'crop' || operation.entityId !== cropId,
+        ),
+      );
+      return 'cancelled-create';
+    }
+
+    const remaining = operations.filter(
+      operation =>
+        operation.entity !== 'crop' ||
+        operation.entityId !== cropId ||
+        (operation.operation !== 'update' && operation.operation !== 'create'),
+    );
+    if (
+      remaining.some(
+        operation =>
+          operation.entity === 'crop' &&
+          operation.entityId === cropId &&
+          operation.operation === 'delete',
+      )
+    ) {
+      await writeQueue(userId, remaining);
+      return 'queued-delete';
+    }
+    await writeQueue(userId, [
+      ...remaining,
+      {
+        ...createOperationBase(userId, 'crop', cropId),
+        operation: 'delete',
+      },
+    ]);
     return 'queued-delete';
-  }
-  await writeQueue(userId, [
-    ...remaining,
-    {
-      ...createOperationBase(userId, 'crop', cropId),
-      operation: 'delete',
-    },
-  ]);
-  return 'queued-delete';
+  });
 }
 
 export async function enqueueActivityCreate(
   userId: string,
   activity: Activity,
+  attempted = false,
 ): Promise<void> {
-  const operations = await readQueue(userId);
-  await writeQueue(userId, [
-    ...operations.filter(
-      operation =>
-        operation.entity !== 'activity' || operation.entityId !== activity.id,
-    ),
-    {
-      ...createOperationBase(userId, 'activity', activity.id),
-      operation: 'create',
-      payload: activity,
-    },
-  ]);
+  return withStorageLock(queueKey(userId), async () => {
+    const operations = await readQueue(userId);
+    assertParentsNotDeleted(operations, activity.farm_id, activity.crop_id);
+    await writeQueue(userId, [
+      ...operations.filter(
+        operation =>
+          operation.entity !== 'activity' || operation.entityId !== activity.id,
+      ),
+      {
+        ...createOperationBase(userId, 'activity', activity.id),
+        retryCount: attempted ? 1 : 0,
+        operation: 'create',
+        payload: activity,
+      },
+    ]);
+  });
 }
 
 export async function enqueueActivityUpdate(
   userId: string,
   activity: Activity,
 ): Promise<void> {
-  const operations = await readQueue(userId);
-  const createOperation = operations.find(
-    (operation): operation is ActivityCreateOperation =>
-      operation.entity === 'activity' &&
-      operation.entityId === activity.id &&
-      operation.operation === 'create',
-  );
-  if (createOperation) {
+  return withStorageLock(queueKey(userId), async () => {
+    const operations = await readQueue(userId);
+    assertParentsNotDeleted(operations, activity.farm_id, activity.crop_id);
+    const createOperation = operations.find(
+      (operation): operation is ActivityCreateOperation =>
+        operation.entity === 'activity' &&
+        operation.entityId === activity.id &&
+        operation.operation === 'create',
+    );
+    if (createOperation) {
+      await writeQueue(userId, [
+        ...operations.filter(
+          operation =>
+            operation.entity !== 'activity' ||
+            operation.entityId !== activity.id,
+        ),
+        {
+          ...createOperation,
+          operationId: createUuidV4(),
+          payload: activity,
+          state: 'pending',
+          lastError: null,
+        },
+      ]);
+      return;
+    }
+
+    const previousUpdate = operations.find(
+      (operation): operation is ActivityUpdateOperation =>
+        operation.entity === 'activity' &&
+        operation.entityId === activity.id &&
+        operation.operation === 'update',
+    );
+    const updateOperation: ActivityUpdateOperation = previousUpdate
+      ? {
+          ...previousUpdate,
+          operationId: createUuidV4(),
+          payload: activity,
+          state: 'pending',
+          lastError: null,
+        }
+      : {
+          ...createOperationBase(userId, 'activity', activity.id),
+          operation: 'update',
+          payload: activity,
+        };
     await writeQueue(userId, [
       ...operations.filter(
         operation =>
           operation.entity !== 'activity' ||
-          operation.entityId !== activity.id,
+          operation.entityId !== activity.id ||
+          operation.operation !== 'update',
       ),
-      {
-        ...createOperation,
-        payload: activity,
-        state: 'pending',
-        lastError: null,
-      },
+      updateOperation,
     ]);
-    return;
-  }
-
-  const previousUpdate = operations.find(
-    (operation): operation is ActivityUpdateOperation =>
-      operation.entity === 'activity' &&
-      operation.entityId === activity.id &&
-      operation.operation === 'update',
-  );
-  const updateOperation: ActivityUpdateOperation = previousUpdate
-    ? { ...previousUpdate, payload: activity, state: 'pending', lastError: null }
-    : {
-        ...createOperationBase(userId, 'activity', activity.id),
-        operation: 'update',
-        payload: activity,
-      };
-  await writeQueue(userId, [
-    ...operations.filter(
-      operation =>
-        operation.entity !== 'activity' ||
-        operation.entityId !== activity.id ||
-        operation.operation !== 'update',
-    ),
-    updateOperation,
-  ]);
+  });
 }
 
 export async function enqueueActivityDelete(
   userId: string,
   activityId: string,
 ): Promise<'cancelled-create' | 'queued-delete'> {
-  const operations = await readQueue(userId);
-  const hasCreate = operations.some(
-    operation =>
-      operation.entity === 'activity' &&
-      operation.entityId === activityId &&
-      operation.operation === 'create',
-  );
-  if (hasCreate) {
-    await writeQueue(
-      userId,
-      operations.filter(
-        operation =>
-          operation.entity !== 'activity' ||
-          operation.entityId !== activityId,
-      ),
-    );
-    return 'cancelled-create';
-  }
-
-  const remaining = operations.filter(
-    operation =>
-      operation.entity !== 'activity' ||
-      operation.entityId !== activityId ||
-      operation.operation !== 'update',
-  );
-  if (
-    remaining.some(
+  return withStorageLock(queueKey(userId), async () => {
+    const operations = await readQueue(userId);
+    const hasCreate = operations.some(
       operation =>
         operation.entity === 'activity' &&
         operation.entityId === activityId &&
-        operation.operation === 'delete',
-    )
-  ) {
+        operation.operation === 'create' &&
+        operation.retryCount === 0,
+    );
+    if (hasCreate) {
+      await writeQueue(
+        userId,
+        operations.filter(
+          operation =>
+            operation.entity !== 'activity' ||
+            operation.entityId !== activityId,
+        ),
+      );
+      return 'cancelled-create';
+    }
+
+    const remaining = operations.filter(
+      operation =>
+        operation.entity !== 'activity' ||
+        operation.entityId !== activityId ||
+        (operation.operation !== 'update' && operation.operation !== 'create'),
+    );
+    if (
+      remaining.some(
+        operation =>
+          operation.entity === 'activity' &&
+          operation.entityId === activityId &&
+          operation.operation === 'delete',
+      )
+    ) {
+      return 'queued-delete';
+    }
+    await writeQueue(userId, [
+      ...remaining,
+      {
+        ...createOperationBase(userId, 'activity', activityId),
+        operation: 'delete',
+      },
+    ]);
     return 'queued-delete';
-  }
-  await writeQueue(userId, [
-    ...remaining,
-    {
-      ...createOperationBase(userId, 'activity', activityId),
-      operation: 'delete',
-    },
-  ]);
-  return 'queued-delete';
+  });
 }
 
 export async function enqueueCropProblemCreate(
   userId: string,
   problem: CropProblem,
+  attempted = false,
 ): Promise<void> {
-  const operations = await readQueue(userId);
-  await writeQueue(userId, [
-    ...operations.filter(
-      operation =>
-        operation.entity !== 'cropProblem' || operation.entityId !== problem.id,
-    ),
-    {
-      ...createOperationBase(userId, 'cropProblem', problem.id),
-      operation: 'create',
-      payload: problem,
-    },
-  ]);
-}
-
-export async function enqueueCropProblemUpdate(
-  userId: string,
-  problem: CropProblem,
-): Promise<void> {
-  const operations = await readQueue(userId);
-  const createOperation = operations.find(
-    (operation): operation is CropProblemCreateOperation =>
-      operation.entity === 'cropProblem' &&
-      operation.entityId === problem.id &&
-      operation.operation === 'create',
-  );
-  if (createOperation) {
+  return withStorageLock(queueKey(userId), async () => {
+    const operations = await readQueue(userId);
+    assertParentsNotDeleted(operations, problem.farm_id, problem.crop_id);
     await writeQueue(userId, [
       ...operations.filter(
         operation =>
@@ -810,85 +918,141 @@ export async function enqueueCropProblemUpdate(
           operation.entityId !== problem.id,
       ),
       {
-        ...createOperation,
+        ...createOperationBase(userId, 'cropProblem', problem.id),
+        retryCount: attempted ? 1 : 0,
+        operation: 'create',
         payload: problem,
-        state: 'pending',
-        lastError: null,
       },
     ]);
-    return;
-  }
+  });
+}
 
-  const previousUpdate = operations.find(
-    (operation): operation is CropProblemUpdateOperation =>
-      operation.entity === 'cropProblem' &&
-      operation.entityId === problem.id &&
-      operation.operation === 'update',
-  );
-  const updateOperation: CropProblemUpdateOperation = previousUpdate
-    ? { ...previousUpdate, payload: problem, state: 'pending', lastError: null }
-    : {
-        ...createOperationBase(userId, 'cropProblem', problem.id),
-        operation: 'update',
-        payload: problem,
-      };
-  await writeQueue(userId, [
-    ...operations.filter(
-      operation =>
-        operation.entity !== 'cropProblem' ||
-        operation.entityId !== problem.id ||
-        operation.operation !== 'update',
-    ),
-    updateOperation,
-  ]);
+export async function enqueueCropProblemUpdate(
+  userId: string,
+  problem: CropProblem,
+): Promise<void> {
+  return withStorageLock(queueKey(userId), async () => {
+    const operations = await readQueue(userId);
+    assertParentsNotDeleted(operations, problem.farm_id, problem.crop_id);
+    const createOperation = operations.find(
+      (operation): operation is CropProblemCreateOperation =>
+        operation.entity === 'cropProblem' &&
+        operation.entityId === problem.id &&
+        operation.operation === 'create',
+    );
+    if (createOperation) {
+      await writeQueue(userId, [
+        ...operations.filter(
+          operation =>
+            operation.entity !== 'cropProblem' ||
+            operation.entityId !== problem.id,
+        ),
+        {
+          ...createOperation,
+          operationId: createUuidV4(),
+          payload: problem,
+          state: 'pending',
+          lastError: null,
+        },
+      ]);
+      return;
+    }
+
+    const previousUpdate = operations.find(
+      (operation): operation is CropProblemUpdateOperation =>
+        operation.entity === 'cropProblem' &&
+        operation.entityId === problem.id &&
+        operation.operation === 'update',
+    );
+    const updateOperation: CropProblemUpdateOperation = previousUpdate
+      ? {
+          ...previousUpdate,
+          operationId: createUuidV4(),
+          payload: problem,
+          state: 'pending',
+          lastError: null,
+        }
+      : {
+          ...createOperationBase(userId, 'cropProblem', problem.id),
+          operation: 'update',
+          payload: problem,
+        };
+    await writeQueue(userId, [
+      ...operations.filter(
+        operation =>
+          operation.entity !== 'cropProblem' ||
+          operation.entityId !== problem.id ||
+          operation.operation !== 'update',
+      ),
+      updateOperation,
+    ]);
+  });
 }
 
 export async function enqueueCropProblemDelete(
   userId: string,
   problemId: string,
 ): Promise<'cancelled-create' | 'queued-delete'> {
-  const operations = await readQueue(userId);
-  const hasCreate = operations.some(
-    operation =>
-      operation.entity === 'cropProblem' &&
-      operation.entityId === problemId &&
-      operation.operation === 'create',
-  );
-  if (hasCreate) {
-    await writeQueue(
-      userId,
-      operations.filter(
-        operation =>
-          operation.entity !== 'cropProblem' || operation.entityId !== problemId,
-      ),
-    );
-    return 'cancelled-create';
-  }
-
-  const remaining = operations.filter(
-    operation =>
-      operation.entity !== 'cropProblem' ||
-      operation.entityId !== problemId ||
-      operation.operation !== 'update',
-  );
-  if (
-    remaining.some(
+  return withStorageLock(queueKey(userId), async () => {
+    const operations = await readQueue(userId);
+    const hasCreate = operations.some(
       operation =>
         operation.entity === 'cropProblem' &&
         operation.entityId === problemId &&
-        operation.operation === 'delete',
-    )
-  ) {
+        operation.operation === 'create' &&
+        operation.retryCount === 0,
+    );
+    if (hasCreate) {
+      await writeQueue(
+        userId,
+        operations.filter(
+          operation =>
+            operation.entity !== 'cropProblem' ||
+            operation.entityId !== problemId,
+        ),
+      );
+      return 'cancelled-create';
+    }
+
+    const remaining = operations.filter(
+      operation =>
+        operation.entity !== 'cropProblem' ||
+        operation.entityId !== problemId ||
+        (operation.operation !== 'update' && operation.operation !== 'create'),
+    );
+    if (
+      remaining.some(
+        operation =>
+          operation.entity === 'cropProblem' &&
+          operation.entityId === problemId &&
+          operation.operation === 'delete',
+      )
+    ) {
+      return 'queued-delete';
+    }
+    await writeQueue(userId, [
+      ...remaining,
+      {
+        ...createOperationBase(userId, 'cropProblem', problemId),
+        operation: 'delete',
+      },
+    ]);
     return 'queued-delete';
-  }
-  await writeQueue(userId, [
-    ...remaining,
-    {
-      ...createOperationBase(userId, 'cropProblem', problemId),
-      operation: 'delete',
-    },
-  ]);
-  return 'queued-delete';
+  });
+}
+
+function getDeletedParentIds(
+  operations: OfflineQueueOperation[],
+  entity: 'farm' | 'crop',
+): Set<string> {
+  return new Set(
+    operations
+      .filter(
+        operation =>
+          operation.entity === entity && operation.operation === 'delete',
+      )
+      .map(operation => operation.entityId),
+  );
 }
 
 export function mergeFarmQueue(
@@ -918,6 +1082,7 @@ export function mergeFarmQueue(
 export function mergeCropQueue(
   crops: Crop[],
   operations: CropQueueOperation[],
+  parents: OfflineQueueOperation[] = [],
 ): CropWithSyncStatus[] {
   const merged = new Map<string, CropWithSyncStatus>(
     crops.map(crop => [crop.id, crop]),
@@ -932,16 +1097,20 @@ export function mergeCropQueue(
       syncStatus: operation.state,
     });
   }
-  return [...merged.values()].sort(
-    (first, second) =>
-      second.created_at.localeCompare(first.created_at) ||
-      first.id.localeCompare(second.id),
-  );
+  const deletedFarms = getDeletedParentIds(parents, 'farm');
+  return [...merged.values()]
+    .filter(crop => !deletedFarms.has(crop.farm_id))
+    .sort(
+      (first, second) =>
+        second.created_at.localeCompare(first.created_at) ||
+        first.id.localeCompare(second.id),
+    );
 }
 
 export function mergeActivityQueue(
   activities: Activity[],
   operations: ActivityQueueOperation[],
+  parents: OfflineQueueOperation[] = [],
 ): ActivityWithSyncStatus[] {
   const merged = new Map<string, ActivityWithSyncStatus>(
     activities.map(activity => [activity.id, activity]),
@@ -956,16 +1125,26 @@ export function mergeActivityQueue(
       syncStatus: operation.state,
     });
   }
-  return [...merged.values()].sort(
-    (first, second) =>
-      second.activity_date.localeCompare(first.activity_date) ||
-      second.created_at.localeCompare(first.created_at),
-  );
+  const deletedFarms = getDeletedParentIds(parents, 'farm');
+  const deletedCrops = getDeletedParentIds(parents, 'crop');
+  return [...merged.values()]
+    .filter(activity => !deletedFarms.has(activity.farm_id))
+    .map(activity =>
+      activity.crop_id && deletedCrops.has(activity.crop_id)
+        ? { ...activity, crop_id: null }
+        : activity,
+    )
+    .sort(
+      (first, second) =>
+        second.activity_date.localeCompare(first.activity_date) ||
+        second.created_at.localeCompare(first.created_at),
+    );
 }
 
 export function mergeCropProblemQueue(
   problems: CropProblem[],
   operations: CropProblemQueueOperation[],
+  parents: OfflineQueueOperation[] = [],
 ): CropProblemWithSyncStatus[] {
   const merged = new Map<string, CropProblemWithSyncStatus>(
     problems.map(problem => [problem.id, problem]),
@@ -980,11 +1159,19 @@ export function mergeCropProblemQueue(
       syncStatus: operation.state,
     });
   }
-  return [...merged.values()].sort(
-    (first, second) =>
-      second.observed_date.localeCompare(first.observed_date) ||
-      second.created_at.localeCompare(first.created_at),
-  );
+  const deletedFarms = getDeletedParentIds(parents, 'farm');
+  const deletedCrops = getDeletedParentIds(parents, 'crop');
+  return [...merged.values()]
+    .filter(
+      problem =>
+        !deletedFarms.has(problem.farm_id) &&
+        !deletedCrops.has(problem.crop_id),
+    )
+    .sort(
+      (first, second) =>
+        second.observed_date.localeCompare(first.observed_date) ||
+        second.created_at.localeCompare(first.created_at),
+    );
 }
 
 export function getCropSyncStateMap(
@@ -1001,21 +1188,29 @@ export async function setOfflineOperationState(
   state: SyncState,
   lastError: string | null,
   incrementRetry = false,
-): Promise<void> {
-  const operations = await readQueue(userId);
-  await writeQueue(
-    userId,
-    operations.map(operation =>
-      operation.operationId === operationId
-        ? {
-            ...operation,
-            state,
-            lastError,
-            retryCount: operation.retryCount + (incrementRetry ? 1 : 0),
-          }
-        : operation,
-    ),
-  );
+): Promise<boolean> {
+  return withStorageLock(queueKey(userId), async () => {
+    const operations = await readQueue(userId);
+    if (!operations.some(operation => operation.operationId === operationId)) {
+      return false;
+    }
+    await writeQueue(
+      userId,
+      operations.map(operation =>
+        operation.operationId === operationId
+          ? {
+              ...operation,
+              state,
+              lastError,
+              retryCount:
+                operation.retryCount +
+                (incrementRetry || state === 'syncing' ? 1 : 0),
+            }
+          : operation,
+      ),
+    );
+    return true;
+  });
 }
 
 export function getFarmSyncStateMap(
@@ -1032,7 +1227,7 @@ export async function setFarmOperationState(
   state: FarmSyncState,
   lastError: string | null,
   incrementRetry = false,
-): Promise<void> {
+): Promise<boolean> {
   return setOfflineOperationState(
     userId,
     operationId,
@@ -1046,11 +1241,13 @@ export async function removeOfflineOperation(
   userId: string,
   operationId: string,
 ): Promise<void> {
-  const operations = await readQueue(userId);
-  await writeQueue(
-    userId,
-    operations.filter(operation => operation.operationId !== operationId),
-  );
+  return withStorageLock(queueKey(userId), async () => {
+    const operations = await readQueue(userId);
+    await writeQueue(
+      userId,
+      operations.filter(operation => operation.operationId !== operationId),
+    );
+  });
 }
 
 export async function removeFarmOperation(
@@ -1064,52 +1261,62 @@ export async function removeFarmOperationsForEntity(
   userId: string,
   entityId: string,
 ): Promise<void> {
-  const operations = await readQueue(userId);
-  await writeQueue(
-    userId,
-    operations.filter(
-      operation => operation.entity !== 'farm' || operation.entityId !== entityId,
-    ),
-  );
+  return withStorageLock(queueKey(userId), async () => {
+    const operations = await readQueue(userId);
+    await writeQueue(
+      userId,
+      operations.filter(
+        operation =>
+          operation.entity !== 'farm' || operation.entityId !== entityId,
+      ),
+    );
+  });
 }
 
 export async function removeCropOperationsForEntity(
   userId: string,
   entityId: string,
 ): Promise<void> {
-  const operations = await readQueue(userId);
-  await writeQueue(
-    userId,
-    operations.filter(
-      operation => operation.entity !== 'crop' || operation.entityId !== entityId,
-    ),
-  );
+  return withStorageLock(queueKey(userId), async () => {
+    const operations = await readQueue(userId);
+    await writeQueue(
+      userId,
+      operations.filter(
+        operation =>
+          operation.entity !== 'crop' || operation.entityId !== entityId,
+      ),
+    );
+  });
 }
 
 export async function removeActivityOperationsForEntity(
   userId: string,
   entityId: string,
 ): Promise<void> {
-  const operations = await readQueue(userId);
-  await writeQueue(
-    userId,
-    operations.filter(
-      operation =>
-        operation.entity !== 'activity' || operation.entityId !== entityId,
-    ),
-  );
+  return withStorageLock(queueKey(userId), async () => {
+    const operations = await readQueue(userId);
+    await writeQueue(
+      userId,
+      operations.filter(
+        operation =>
+          operation.entity !== 'activity' || operation.entityId !== entityId,
+      ),
+    );
+  });
 }
 
 export async function removeCropProblemOperationsForEntity(
   userId: string,
   entityId: string,
 ): Promise<void> {
-  const operations = await readQueue(userId);
-  await writeQueue(
-    userId,
-    operations.filter(
-      operation =>
-        operation.entity !== 'cropProblem' || operation.entityId !== entityId,
-    ),
-  );
+  return withStorageLock(queueKey(userId), async () => {
+    const operations = await readQueue(userId);
+    await writeQueue(
+      userId,
+      operations.filter(
+        operation =>
+          operation.entity !== 'cropProblem' || operation.entityId !== entityId,
+      ),
+    );
+  });
 }

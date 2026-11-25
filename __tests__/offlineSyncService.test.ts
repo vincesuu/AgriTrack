@@ -3,7 +3,11 @@ import { supabase } from '../src/services/supabase';
 import {
   enqueueFarmCreate,
   enqueueFarmDelete,
+  enqueueFarmUpdate,
   getFarmQueue,
+  enqueueCropCreate,
+  createLocalCrop,
+  getOfflineQueue,
 } from '../src/services/offlineQueueService';
 import {
   syncPendingFarmOperations,
@@ -90,6 +94,36 @@ it('returns one shared sync barrier to concurrent screen loads', async () => {
     error: null,
   });
   await Promise.all([firstSync, secondSync]);
+});
+
+it('retries an interrupted parent cascade without sending obsolete dependent creates', async () => {
+  await enqueueCropCreate(
+    'user-a',
+    createLocalCrop({
+      farm_id: farm.id,
+      crop_name: 'Rice',
+      variety: null,
+      planting_date: null,
+      expected_harvest_date: null,
+      status: 'Growing',
+      notes: null,
+    }),
+  );
+  const realWrite = AsyncStorage.setItem;
+  const write = jest
+    .spyOn(AsyncStorage, 'setItem')
+    .mockImplementationOnce(realWrite)
+    .mockRejectedValueOnce(new Error('Disk full'));
+  await expect(enqueueFarmDelete('user-a', farm.id, true)).rejects.toThrow(
+    'Could not save',
+  );
+  write.mockRestore();
+  await expect(syncPendingOperations()).resolves.toMatchObject({
+    farms: { synced: 1, pending: 0, failed: 0 },
+    crops: { synced: 0, pending: 0, failed: 0 },
+  });
+  expect(query.upsert).not.toHaveBeenCalled();
+  await expect(getOfflineQueue('user-a')).resolves.toEqual([]);
 });
 
 it('syncs a queued create and removes it only after Supabase confirms success', async () => {
@@ -189,5 +223,107 @@ it('updates the cached farm list without duplicating an already cached farm', as
     (await AsyncStorage.getItem('agritrack:user-a:farms')) ?? 'null',
   ) as { data: FarmRecord[] };
   expect(cached.data).toHaveLength(1);
-  expect(cached.data[0]).toMatchObject({ id: farm.id, farm_name: farm.farm_name });
+  expect(cached.data[0]).toMatchObject({
+    id: farm.id,
+    farm_name: farm.farm_name,
+  });
+});
+
+it('preserves an edit made while the create is in flight, then syncs that edit', async () => {
+  await enqueueFarmCreate('user-a', farm);
+  let complete!: (result: unknown) => void;
+  const response = new Promise(resolve => {
+    complete = resolve;
+  });
+  let started!: () => void;
+  const requestStarted = new Promise<void>(resolve => {
+    started = resolve;
+  });
+  query.single.mockImplementationOnce(() => {
+    started();
+    return response;
+  });
+  const syncing = syncPendingOperations();
+  await requestStarted;
+  const edited = { ...farm, farm_name: 'Edited during sync' };
+  await enqueueFarmUpdate('user-a', edited);
+  complete({ data: farm, error: null });
+  await syncing;
+  expect(await getFarmQueue('user-a')).toMatchObject([
+    { operation: 'create', payload: { farm_name: edited.farm_name } },
+  ]);
+  query.single.mockResolvedValueOnce({ data: edited, error: null });
+  await syncPendingOperations();
+  expect(query.upsert).toHaveBeenLastCalledWith(
+    expect.objectContaining({ farm_name: edited.farm_name }),
+    { onConflict: 'id' },
+  );
+  expect(await getFarmQueue('user-a')).toEqual([]);
+});
+
+it('keeps a delete when a create is removed during its network request', async () => {
+  await enqueueFarmCreate('user-a', farm);
+  let complete!: (result: unknown) => void;
+  const response = new Promise(resolve => {
+    complete = resolve;
+  });
+  let started!: () => void;
+  const requestStarted = new Promise<void>(resolve => {
+    started = resolve;
+  });
+  query.single.mockImplementationOnce(() => {
+    started();
+    return response;
+  });
+  const syncing = syncPendingOperations();
+  await requestStarted;
+  await enqueueFarmDelete('user-a', farm.id);
+  complete({ data: farm, error: null });
+  await syncing;
+  expect(await getFarmQueue('user-a')).toMatchObject([{ operation: 'delete' }]);
+  await syncPendingOperations();
+  expect(query.delete).toHaveBeenCalledTimes(1);
+  expect(await getFarmQueue('user-a')).toEqual([]);
+});
+
+it('does not send a cancelled snapshot or count it as synced', async () => {
+  await enqueueFarmCreate('user-a', farm);
+  const originalSessionRead = jest
+    .mocked(supabase.auth.getSession)
+    .getMockImplementation()!;
+  jest
+    .mocked(supabase.auth.getSession)
+    .mockImplementationOnce(originalSessionRead)
+    .mockImplementationOnce(async () => {
+      await enqueueFarmDelete('user-a', farm.id);
+      return originalSessionRead();
+    });
+  expect((await syncPendingOperations()).farms).toEqual({
+    synced: 0,
+    pending: 0,
+    failed: 0,
+  });
+  expect(query.upsert).not.toHaveBeenCalled();
+});
+
+it('retains a confirmed write in the queue if cache persistence fails', async () => {
+  await enqueueFarmCreate('user-a', farm);
+  const originalSetItem = AsyncStorage.setItem;
+  const write = jest
+    .spyOn(AsyncStorage, 'setItem')
+    .mockImplementation(async (key, value) => {
+      if (key === 'agritrack:user-a:farms') {
+        throw new Error('Device storage full');
+      }
+      return originalSetItem(key, value);
+    });
+  try {
+    expect((await syncPendingOperations()).farms).toMatchObject({
+      synced: 0,
+      failed: 1,
+    });
+    expect(await getFarmQueue('user-a')).toHaveLength(1);
+  } finally {
+    write.mockRestore();
+  }
 });

@@ -8,7 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Sprout } from 'lucide-react-native';
+import Sprout from 'lucide-react-native/icons/sprout';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { colors, spacing, typography } from './src/constants/theme';
 import {
@@ -22,6 +22,7 @@ import LoginScreen from './src/screens/LoginScreen';
 import RegisterScreen from './src/screens/RegisterScreen';
 import AuthEntryScreen from './src/screens/AuthEntryScreen';
 import type { Session } from '@supabase/supabase-js';
+import { invalidateAccountRequests } from './src/services/cacheService';
 
 function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -31,32 +32,62 @@ function App() {
   >('welcome');
   const [sessionError, setSessionError] = useState<string | null>(null);
   const authEventReceived = useRef(false);
+  const authRevision = useRef(0);
+  const mounted = useRef(true);
+  const accountId = useRef<string | null>(null);
 
   const openAuthenticatedSession = async () => {
+    const revision = authRevision.current;
     try {
-      setSession(await getCurrentSession());
-      setSessionError(null);
+      const nextSession = await getCurrentSession();
+      if (mounted.current && revision === authRevision.current) {
+        if (accountId.current !== (nextSession?.user.id ?? null)) {
+          invalidateAccountRequests();
+          accountId.current = nextSession?.user.id ?? null;
+        }
+        setSession(nextSession);
+        setSessionError(null);
+      }
     } catch (error) {
-      setSessionError(
-        error instanceof Error ? error.message : 'Unable to open your account.',
-      );
+      if (mounted.current && revision === authRevision.current) {
+        setSessionError(
+          error instanceof Error
+            ? error.message
+            : 'Unable to open your account.',
+        );
+      }
     }
   };
 
   useEffect(() => {
     let isMounted = true;
+    mounted.current = true;
     authEventReceived.current = false;
 
     const subscription = subscribeToAuthChanges((event, nextSession) => {
+      if (!isMounted) {
+        return;
+      }
+      if (accountId.current !== (nextSession?.user.id ?? null)) {
+        invalidateAccountRequests();
+        accountId.current = nextSession?.user.id ?? null;
+      }
       if (event === 'SIGNED_OUT') {
+        authRevision.current += 1;
         authEventReceived.current = true;
         setSession(null);
         setSessionError(null);
+      } else if (event === 'SIGNED_IN' && nextSession) {
+        authRevision.current += 1;
+        // Login/registration finish profile setup before opening the first
+        // session. An account replacement must still remount authenticated UI.
+        setSession(current => (current ? nextSession : current));
       } else if (
         (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') &&
         nextSession
       ) {
         authEventReceived.current = true;
+        authRevision.current += 1;
         setSession(nextSession);
       }
     });
@@ -65,10 +96,11 @@ function App() {
       try {
         const currentSession = await getCurrentSession();
         if (isMounted && !authEventReceived.current) {
+          accountId.current = currentSession?.user.id ?? null;
           setSession(currentSession);
         }
       } catch (error) {
-        if (isMounted) {
+        if (isMounted && !authEventReceived.current) {
           setSessionError(
             error instanceof Error
               ? error.message
@@ -100,6 +132,7 @@ function App() {
 
     return () => {
       isMounted = false;
+      mounted.current = false;
       subscription.unsubscribe();
       appStateSubscription.remove();
       stopAuthAutoRefresh();
@@ -108,16 +141,7 @@ function App() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar
-        barStyle={
-          session ||
-          isLoading ||
-          authScreen === 'login' ||
-          authScreen === 'register'
-            ? 'light-content'
-            : 'dark-content'
-        }
-      />
+      <StatusBar barStyle="light-content" />
       {isLoading ? (
         <View style={styles.loading}>
           <View style={styles.loadingMark}>
@@ -132,7 +156,7 @@ function App() {
           <Text style={styles.loadingText}>Preparing your farm records…</Text>
         </View>
       ) : session ? (
-        <MainTabNavigator />
+        <MainTabNavigator key={session.user.id} />
       ) : authScreen === 'welcome' || authScreen === 'choice' ? (
         <AuthEntryScreen
           mode={authScreen}

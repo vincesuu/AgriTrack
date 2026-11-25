@@ -9,18 +9,16 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import {
-  Bell,
-  Check,
-  ChevronRight,
-  CircleUserRound,
-  Languages,
-  LogOut,
-  MapPin,
-  Pencil,
-  Phone,
-  UserRound,
-} from 'lucide-react-native';
+import Bell from 'lucide-react-native/icons/bell';
+import Check from 'lucide-react-native/icons/check';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import CircleUserRound from 'lucide-react-native/icons/circle-user-round';
+import Languages from 'lucide-react-native/icons/languages';
+import LogOut from 'lucide-react-native/icons/log-out';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import Pencil from 'lucide-react-native/icons/pencil';
+import Phone from 'lucide-react-native/icons/phone';
+import UserRound from 'lucide-react-native/icons/user-round';
 import type { LucideIcon } from 'lucide-react-native';
 import BoholLocationPicker from '../components/BoholLocationPicker';
 import ScreenLayout from '../components/ScreenLayout';
@@ -68,28 +66,35 @@ function ProfileScreen() {
   const [isSigningOut, setIsSigningOut] = useState(false);
   const saveInProgress = useRef(false);
   const profileLoadedRef = useRef(false);
+  const loadAttempt = useRef(0);
+  const signOutInProgress = useRef(false);
 
-  const loadProfile = useCallback(async (isActive: () => boolean = () => true) => {
-    setIsLoading(!profileLoadedRef.current);
-    setLoadError(null);
-    try {
-      const loadedProfile = await getFarmerProfile();
-      if (isActive()) {
-        profileLoadedRef.current = true;
-        setProfile(loadedProfile);
+  const loadProfile = useCallback(
+    async (isActive: () => boolean = () => true) => {
+      const attempt = ++loadAttempt.current;
+      const isCurrent = () => isActive() && attempt === loadAttempt.current;
+      setIsLoading(!profileLoadedRef.current);
+      setLoadError(null);
+      try {
+        const loadedProfile = await getFarmerProfile();
+        if (isCurrent()) {
+          profileLoadedRef.current = true;
+          setProfile(loadedProfile);
+        }
+      } catch {
+        if (isCurrent()) {
+          setLoadError(
+            'Could not load your profile. Check your connection and try again.',
+          );
+        }
+      } finally {
+        if (isCurrent()) {
+          setIsLoading(false);
+        }
       }
-    } catch {
-      if (isActive()) {
-        setLoadError(
-          'Could not load your profile. Check your connection and try again.',
-        );
-      }
-    } finally {
-      if (isActive()) {
-        setIsLoading(false);
-      }
-    }
-  }, []);
+    },
+    [],
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -97,6 +102,7 @@ function ProfileScreen() {
       loadProfile(() => isActive);
       return () => {
         isActive = false;
+        loadAttempt.current += 1;
       };
     }, [loadProfile]),
   );
@@ -135,6 +141,8 @@ function ProfileScreen() {
     }
 
     saveInProgress.current = true;
+    loadAttempt.current += 1;
+    setIsLoading(false);
     setIsSaving(true);
     setFormError(null);
     try {
@@ -158,6 +166,10 @@ function ProfileScreen() {
   };
 
   const handleSignOut = async () => {
+    if (signOutInProgress.current || saveInProgress.current) {
+      return;
+    }
+    signOutInProgress.current = true;
     setIsSigningOut(true);
     try {
       await logout();
@@ -167,6 +179,7 @@ function ProfileScreen() {
         error instanceof Error ? error.message : 'Please try again.',
       );
     } finally {
+      signOutInProgress.current = false;
       setIsSigningOut(false);
     }
   };
@@ -176,7 +189,8 @@ function ProfileScreen() {
       variant="profile"
       title="Profile"
       subtitle="Your farmer identity and account details."
-      keyboardShouldPersistTaps="handled">
+      keyboardShouldPersistTaps="handled"
+    >
       {isLoading ? (
         <View style={styles.loadingCard}>
           <ActivityIndicator color={colors.primary} />
@@ -190,12 +204,28 @@ function ProfileScreen() {
           <Pressable
             accessibilityRole="button"
             onPress={() => loadProfile()}
-            style={styles.retryButton}>
+            style={styles.retryButton}
+          >
             <Text style={styles.buttonText}>Try again</Text>
           </Pressable>
         </View>
       ) : (
         <>
+          {loadError ? (
+            <View style={styles.messageCard}>
+              <Text accessibilityRole="alert" style={styles.error}>
+                {loadError}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Retry profile refresh"
+                onPress={() => loadProfile()}
+                style={styles.retryButton}
+              >
+                <Text style={styles.buttonText}>Try again</Text>
+              </Pressable>
+            </View>
+          ) : null}
           <View style={styles.profileCard}>
             <View style={styles.profileSummary}>
               <View style={styles.avatar}>
@@ -214,18 +244,17 @@ function ProfileScreen() {
             </View>
             <View style={styles.profileCardFooter}>
               <View style={styles.heroLocation}>
-                <MapPin
-                  color={colors.sageBright}
-                  size={15}
-                  strokeWidth={2}
-                />
+                <MapPin color={colors.sageBright} size={15} strokeWidth={2} />
                 <Text style={styles.profileLocation}>
                   {profile?.municipality
-                    ? `${profile.municipality}, ${profile.province || BOHOL_PROVINCE}`
+                    ? `${profile.municipality}, ${
+                        profile.province || BOHOL_PROVINCE
+                      }`
                     : 'Municipality not provided'}
                 </Text>
               </View>
               <Pressable
+                cssInterop={false}
                 accessibilityRole="button"
                 accessibilityLabel="Edit profile"
                 accessibilityState={{ disabled: profile === null }}
@@ -235,7 +264,8 @@ function ProfileScreen() {
                   styles.editButton,
                   pressed && styles.editButtonPressed,
                   profile === null && styles.disabled,
-                ]}>
+                ]}
+              >
                 <Pencil color={colors.primary} size={15} strokeWidth={2.1} />
                 <Text style={styles.editButtonText}>Edit profile</Text>
               </Pressable>
@@ -262,7 +292,9 @@ function ProfileScreen() {
                     label="Location"
                     value={
                       profile?.municipality
-                        ? `${profile.municipality}, ${profile.province || BOHOL_PROVINCE}`
+                        ? `${profile.municipality}, ${
+                            profile.province || BOHOL_PROVINCE
+                          }`
                         : 'Not provided'
                     }
                     isLast
@@ -289,7 +321,9 @@ function ProfileScreen() {
                     </View>
                     <Text style={styles.comingSoon}>Coming soon</Text>
                   </View>
-                  <View style={[styles.preferenceRow, styles.lastPreferenceRow]}>
+                  <View
+                    style={[styles.preferenceRow, styles.lastPreferenceRow]}
+                  >
                     <View style={styles.preferenceLeading}>
                       <View style={styles.preferenceIcon}>
                         <Bell
@@ -355,6 +389,7 @@ function ProfileScreen() {
             <Text style={styles.fieldLabel}>Municipality or city *</Text>
             <View style={styles.selector}>
               <BoholLocationPicker
+                disabled={isSaving}
                 variant="profile"
                 selectedLocation={formValues.municipality}
                 onSelect={municipality =>
@@ -373,6 +408,7 @@ function ProfileScreen() {
 
           <View style={styles.formActions}>
             <Pressable
+              cssInterop={false}
               accessibilityRole="button"
               accessibilityLabel="Cancel profile changes"
               disabled={isSaving}
@@ -381,10 +417,12 @@ function ProfileScreen() {
                 styles.secondaryButton,
                 pressed && styles.secondaryPressed,
                 isSaving && styles.disabled,
-              ]}>
+              ]}
+            >
               <Text style={styles.buttonText}>Cancel</Text>
             </Pressable>
             <Pressable
+              cssInterop={false}
               accessibilityRole="button"
               accessibilityLabel="Save profile changes"
               accessibilityState={{ disabled: isSaving }}
@@ -394,7 +432,8 @@ function ProfileScreen() {
                 styles.primaryButton,
                 pressed && !isSaving && styles.primaryPressed,
                 isSaving && styles.disabled,
-              ]}>
+              ]}
+            >
               {isSaving ? (
                 <ActivityIndicator color={colors.surface} />
               ) : (
@@ -409,6 +448,7 @@ function ProfileScreen() {
       ) : null}
 
       <Pressable
+        cssInterop={false}
         accessibilityRole="button"
         accessibilityLabel="Sign out"
         accessibilityState={{ disabled: isSigningOut || isSaving }}
@@ -418,7 +458,8 @@ function ProfileScreen() {
           styles.signOutButton,
           pressed && !isSigningOut && styles.signOutPressed,
           (isSigningOut || isSaving) && styles.disabled,
-        ]}>
+        ]}
+      >
         {isSigningOut ? (
           <ActivityIndicator color={colors.danger} />
         ) : (

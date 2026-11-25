@@ -234,6 +234,7 @@ test('shows loading while weather is pending and requests the selected municipal
     { latitude: 9.826, longitude: 124.2 },
     expect.any(AbortSignal),
     'carmen|9.826|124.2',
+    300000,
   );
   expect(getFarmWeather).not.toHaveBeenCalledWith(
     { latitude: carmenFarm.latitude, longitude: carmenFarm.longitude },
@@ -331,6 +332,7 @@ test('changing farms requests new municipality coordinates and stale responses c
     { latitude: 9.58, longitude: 123.75 },
     expect.any(AbortSignal),
     'panglao|9.58|123.75',
+    300000,
   );
 
   await ReactTestRenderer.act(async () => {

@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { ChevronLeft } from 'lucide-react-native';
+import ChevronLeft from 'lucide-react-native/icons/chevron-left';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
@@ -22,7 +22,8 @@ function MoreBackButton() {
       accessibilityLabel="Back to More"
       hitSlop={8}
       onPress={() => navigation.navigate('MoreHome')}
-      style={styles.backButton}>
+      style={styles.backButton}
+    >
       <ChevronLeft color={colors.primary} size={18} strokeWidth={2.2} />
       <Text style={styles.backText}>More</Text>
     </Pressable>
@@ -45,7 +46,8 @@ function MoreNavigator() {
           fontWeight: '700',
         },
         headerLeft: MoreBackButton,
-      }}>
+      }}
+    >
       <MoreNavigatorTab.Screen
         name="MoreHome"
         component={MoreScreen}
@@ -77,6 +79,7 @@ function MoreNavigator() {
 
 const styles = StyleSheet.create({
   backButton: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,

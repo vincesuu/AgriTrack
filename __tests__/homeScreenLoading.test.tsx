@@ -109,6 +109,23 @@ it('clears the home loading state when farms arrive before other dashboard reque
   expect(renderer!.root.findByProps({ testID: 'home-overview' })).toBeTruthy();
   expect(
     renderer!.root.findAllByProps({
+      children: 'Finding your latest field notes…',
+    }).length,
+  ).toBeGreaterThan(0);
+  expect(
+    renderer!.root.findByProps({ accessibilityLabel: 'Farms: 1' }),
+  ).toBeTruthy();
+  expect(
+    renderer!.root.findByProps({ accessibilityLabel: 'Crops: —' }),
+  ).toBeTruthy();
+  expect(
+    renderer!.root.findByProps({ accessibilityLabel: 'Activities: —' }),
+  ).toBeTruthy();
+  expect(
+    renderer!.root.findByProps({ accessibilityLabel: 'Crop problems: —' }),
+  ).toBeTruthy();
+  expect(
+    renderer!.root.findAllByProps({
       children: 'Loading your farm overview…',
     }),
   ).toHaveLength(0);
@@ -119,6 +136,7 @@ it('clears the home loading state when farms arrive before other dashboard reque
     { latitude: 9.826, longitude: 124.2 },
     expect.any(AbortSignal),
     'carmen|9.826|124.2',
+    300000,
   );
 
   await act(async () => {

@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { Cloud } from 'lucide-react-native';
+import Cloud from 'lucide-react-native/icons/cloud';
 import { colors, radii, spacing, typography } from '../constants/theme';
 
 function CachedDataNotice({

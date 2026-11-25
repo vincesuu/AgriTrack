@@ -7,7 +7,12 @@ import {
   getOfflineQueue,
   getCropQueue,
 } from '../src/services/offlineQueueService';
-import { createCrop, deleteCrop, getCrops, updateCrop } from '../src/services/cropService';
+import {
+  createCrop,
+  deleteCrop,
+  getCrops,
+  updateCrop,
+} from '../src/services/cropService';
 import type { Crop } from '../src/types/crop';
 import type { FarmRecord } from '../src/types/farm';
 
@@ -66,7 +71,15 @@ function createQuery() {
     order: jest.fn(),
     single: jest.fn(),
   };
-  for (const method of ['insert', 'upsert', 'update', 'delete', 'select', 'eq', 'order']) {
+  for (const method of [
+    'insert',
+    'upsert',
+    'update',
+    'delete',
+    'select',
+    'eq',
+    'order',
+  ]) {
     query[method as keyof typeof query].mockReturnValue(query);
   }
   query.single.mockResolvedValue({ data: crop, error: null });
@@ -115,9 +128,11 @@ beforeEach(async () => {
     },
     error: null,
   } as never);
-  jest.mocked(supabase.from).mockImplementation(
-    (table: string) => (table === 'farms' ? farmQuery : cropQuery) as never,
-  );
+  jest
+    .mocked(supabase.from)
+    .mockImplementation(
+      (table: string) => (table === 'farms' ? farmQuery : cropQuery) as never,
+    );
 });
 
 it('persists an offline Crop create and exposes its pending-sync record after queue reload', async () => {
@@ -221,18 +236,20 @@ it('queues an offline Crop delete and hides it from cached reads', async () => {
   ]);
 });
 
-it('cancels a pending Crop create when deleted before synchronization', async () => {
+it('retains a delete after an unacknowledged Crop create', async () => {
   await setFarmCache();
   cropQuery.single.mockRejectedValue(new TypeError('Network request failed'));
   const created = await createCrop(cropInput);
   cropQuery.single.mockClear();
 
   await expect(deleteCrop(created.crop.id)).resolves.toEqual({
-    source: 'cancelled-create',
+    source: 'offline',
   });
   expect(cropQuery.delete).not.toHaveBeenCalled();
-  expect(await getCropQueue('user-a')).toEqual([]);
-  expect(await getOfflineQueue('user-a')).toEqual([]);
+  expect(await getCropQueue('user-a')).toMatchObject([{ operation: 'delete' }]);
+  expect(await getOfflineQueue('user-a')).toMatchObject([
+    { operation: 'delete' },
+  ]);
 });
 
 it('allows offline Crop create for a Farm with a pending offline CREATE', async () => {
@@ -281,12 +298,15 @@ it.each([
       error: null,
     },
   ],
-])('rejects Crop writes when the persisted %s is unavailable', async (_case, result) => {
-  jest.mocked(supabase.auth.getSession).mockResolvedValue(result as never);
+])(
+  'rejects Crop writes when the persisted %s is unavailable',
+  async (_case, result) => {
+    jest.mocked(supabase.auth.getSession).mockResolvedValue(result as never);
 
-  await expect(createCrop(cropInput)).rejects.toThrow(
-    'Please sign in again to manage crops.',
-  );
-  expect(cropQuery.insert).not.toHaveBeenCalled();
-  expect(await getCropQueue('user-a')).toEqual([]);
-});
+    await expect(createCrop(cropInput)).rejects.toThrow(
+      'Please sign in again to manage crops.',
+    );
+    expect(cropQuery.insert).not.toHaveBeenCalled();
+    expect(await getCropQueue('user-a')).toEqual([]);
+  },
+);

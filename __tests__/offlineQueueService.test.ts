@@ -26,6 +26,9 @@ import {
   enqueueCropProblemUpdate,
   getCropProblemQueue,
   mergeCropProblemQueue,
+  setOfflineOperationState,
+  removeOfflineOperation,
+  getOfflineQueue,
 } from '../src/services/offlineQueueService';
 
 const farmInput = {
@@ -92,6 +95,173 @@ beforeEach(async () => {
   await AsyncStorage.clear();
 });
 
+test('cancelling a local farm removes dependent creates and their cached records', async () => {
+  await enqueueFarmCreate('user-a', existingFarm);
+  await enqueueCropCreate('user-a', crop);
+  await enqueueActivityCreate('user-a', activity);
+  await enqueueCropProblemCreate('user-a', cropProblem);
+  for (const [resource, data] of [
+    ['farms', [existingFarm]],
+    ['crops', [crop]],
+    ['activities', [activity]],
+    ['crop-problems', [cropProblem]],
+  ] as const) {
+    await AsyncStorage.setItem(
+      `agritrack:user-a:${resource}`,
+      JSON.stringify({ data, cachedAt: '2026-10-01T00:00:00.000Z' }),
+    );
+  }
+  await expect(enqueueFarmDelete('user-a', existingFarm.id)).resolves.toBe(
+    'cancelled-create',
+  );
+  await expect(getOfflineQueue('user-a')).resolves.toEqual([]);
+  for (const resource of ['farms', 'crops', 'activities', 'crop-problems']) {
+    const cached = JSON.parse(
+      (await AsyncStorage.getItem(`agritrack:user-a:${resource}`))!,
+    );
+    expect(cached.data).toEqual([]);
+  }
+});
+
+test('crop deletion removes problems, preserves farm activities, and supersedes their stale claims', async () => {
+  await enqueueCropCreate('user-a', crop);
+  await enqueueActivityCreate('user-a', activity);
+  await enqueueCropProblemCreate('user-a', cropProblem);
+  const previous = (await getActivityQueue('user-a'))[0];
+  await AsyncStorage.setItem(
+    'agritrack:user-a:activities',
+    JSON.stringify({ data: [activity], cachedAt: '2026-10-01T00:00:00.000Z' }),
+  );
+  await enqueueCropDelete('user-a', crop.id);
+  await expect(getCropProblemQueue('user-a')).resolves.toEqual([]);
+  const [updated] = await getActivityQueue('user-a');
+  expect(updated).toMatchObject({
+    operation: 'create',
+    payload: { ...activity, crop_id: null },
+  });
+  expect(updated.operationId).not.toBe(previous.operationId);
+  await expect(
+    setOfflineOperationState('user-a', previous.operationId, 'syncing', null),
+  ).resolves.toBe(false);
+  const cached = JSON.parse(
+    (await AsyncStorage.getItem('agritrack:user-a:activities'))!,
+  );
+  expect(cached.data[0].crop_id).toBeNull();
+});
+
+test('parent tombstones hide stale child responses until the server cascade is acknowledged', async () => {
+  await enqueueFarmDelete('user-a', existingFarm.id);
+  const parents = await getOfflineQueue('user-a');
+  expect(mergeCropQueue([crop], [], parents)).toEqual([]);
+  expect(mergeActivityQueue([activity], [], parents)).toEqual([]);
+  expect(mergeCropProblemQueue([cropProblem], [], parents)).toEqual([]);
+  await expect(enqueueCropCreate('user-a', crop)).rejects.toThrow(
+    'pending deletion',
+  );
+  await expect(enqueueActivityUpdate('user-a', activity)).rejects.toThrow(
+    'pending deletion',
+  );
+  await expect(enqueueCropProblemCreate('user-a', cropProblem)).rejects.toThrow(
+    'pending deletion',
+  );
+});
+
+test('failed cascade persistence retains the parent create and its dependents', async () => {
+  await enqueueFarmCreate('user-a', existingFarm);
+  await enqueueCropCreate('user-a', crop);
+  const write = jest
+    .spyOn(AsyncStorage, 'setItem')
+    .mockRejectedValueOnce(new Error('Disk full'));
+  await expect(enqueueFarmDelete('user-a', existingFarm.id)).rejects.toThrow(
+    'Could not save',
+  );
+  write.mockRestore();
+  expect(await getOfflineQueue('user-a')).toHaveLength(2);
+});
+
+test('a remotely confirmed delete retains a retryable tombstone if cache cleanup fails', async () => {
+  await enqueueCropCreate('user-a', crop);
+  const realWrite = AsyncStorage.setItem;
+  const write = jest
+    .spyOn(AsyncStorage, 'setItem')
+    .mockImplementationOnce(realWrite)
+    .mockRejectedValueOnce(new Error('Disk full'));
+  await expect(
+    enqueueFarmDelete('user-a', existingFarm.id, true),
+  ).rejects.toThrow('Could not save');
+  write.mockRestore();
+  await expect(getFarmQueue('user-a')).resolves.toMatchObject([
+    { operation: 'delete', entityId: existingFarm.id },
+  ]);
+  await enqueueFarmDelete('user-a', existingFarm.id);
+  await expect(getCropQueue('user-a')).resolves.toEqual([]);
+});
+
+it('retains concurrent changes to different entity types', async () => {
+  await Promise.all([
+    enqueueFarmCreate('user-a', existingFarm),
+    enqueueCropCreate('user-a', crop),
+    enqueueActivityCreate('user-a', activity),
+    enqueueCropProblemCreate('user-a', cropProblem),
+  ]);
+  expect(await getFarmQueue('user-a')).toHaveLength(1);
+  expect(await getCropQueue('user-a')).toHaveLength(1);
+  expect(await getActivityQueue('user-a')).toHaveLength(1);
+  expect(await getCropProblemQueue('user-a')).toHaveLength(1);
+});
+
+it('does not acknowledge a newer edit when an old request completes', async () => {
+  await enqueueCropCreate('user-a', crop);
+  const [old] = await getCropQueue('user-a');
+  await setOfflineOperationState('user-a', old.operationId, 'syncing', null);
+  await enqueueCropUpdate('user-a', { ...crop, notes: 'Newer edit' });
+  await removeOfflineOperation('user-a', old.operationId);
+  expect(await getCropQueue('user-a')).toMatchObject([
+    { operation: 'create', payload: { notes: 'Newer edit' } },
+  ]);
+});
+
+it.each([
+  [
+    'farm',
+    () => enqueueFarmCreate('user-a', existingFarm),
+    () => getFarmQueue('user-a'),
+    () => enqueueFarmDelete('user-a', existingFarm.id),
+  ],
+  [
+    'crop',
+    () => enqueueCropCreate('user-a', crop),
+    () => getCropQueue('user-a'),
+    () => enqueueCropDelete('user-a', crop.id),
+  ],
+  [
+    'activity',
+    () => enqueueActivityCreate('user-a', activity),
+    () => getActivityQueue('user-a'),
+    () => enqueueActivityDelete('user-a', activity.id),
+  ],
+  [
+    'problem',
+    () => enqueueCropProblemCreate('user-a', cropProblem),
+    () => getCropProblemQueue('user-a'),
+    () => enqueueCropProblemDelete('user-a', cropProblem.id),
+  ],
+] as const)(
+  'keeps a delete for a legacy interrupted %s create after restart',
+  async (_, create, read, remove) => {
+    await create();
+    const [operation] = await read();
+    await AsyncStorage.setItem(
+      'agritrack:user-a:offlineQueue',
+      JSON.stringify([{ ...operation, state: 'syncing', retryCount: 0 }]),
+    );
+    // Storage reads recover syncing state to pending, but preserve the attempt.
+    expect((await read())[0].retryCount).toBe(1);
+    expect(await remove()).toBe('queued-delete');
+    expect(await read()).toMatchObject([{ operation: 'delete' }]);
+  },
+);
+
 it('persists Activity operations and compacts create edits and repeated updates', async () => {
   await enqueueActivityCreate('user-a', activity);
   await enqueueActivityUpdate('user-a', {
@@ -137,9 +307,9 @@ it('merges queued Activity updates, marks sync state, and hides queued deletes',
   ]);
 
   await enqueueActivityDelete('user-a', activity.id);
-  expect(mergeActivityQueue([activity], await getActivityQueue('user-a'))).toEqual(
-    [],
-  );
+  expect(
+    mergeActivityQueue([activity], await getActivityQueue('user-a')),
+  ).toEqual([]);
 });
 
 it('shares a pending storage read across queue entity selectors', async () => {
@@ -187,7 +357,10 @@ it('persists Crop Problem operations and compacts create/update/delete changes',
     description: 'Latest persisted update',
   });
   await expect(getCropProblemQueue('user-a')).resolves.toMatchObject([
-    { operation: 'update', payload: { description: 'Latest persisted update' } },
+    {
+      operation: 'update',
+      payload: { description: 'Latest persisted update' },
+    },
   ]);
 });
 
@@ -228,7 +401,10 @@ it('persists queued farms so they can be loaded again later', async () => {
 it('compacts edits to a pending create into its original create operation', async () => {
   const localFarm = createLocalFarm('user-a', farmInput);
   await enqueueFarmCreate('user-a', localFarm);
-  await enqueueFarmUpdate('user-a', { ...localFarm, farm_name: 'Updated Farm' });
+  await enqueueFarmUpdate('user-a', {
+    ...localFarm,
+    farm_name: 'Updated Farm',
+  });
   await enqueueFarmUpdate('user-a', { ...localFarm, farm_name: 'Final Farm' });
 
   const queue = await getFarmQueue('user-a');
@@ -242,7 +418,10 @@ it('compacts edits to a pending create into its original create operation', asyn
 
 it('compacts repeated updates to one latest update', async () => {
   await enqueueFarmUpdate('user-a', existingFarm);
-  await enqueueFarmUpdate('user-a', { ...existingFarm, farm_name: 'Latest Farm' });
+  await enqueueFarmUpdate('user-a', {
+    ...existingFarm,
+    farm_name: 'Latest Farm',
+  });
 
   const queue = await getFarmQueue('user-a');
   expect(queue).toHaveLength(1);
@@ -264,9 +443,9 @@ it('cancels an unsynced create when that farm is deleted', async () => {
 
 it('replaces a pending update with a delete for a synced farm', async () => {
   await enqueueFarmUpdate('user-a', existingFarm);
-  await expect(
-    enqueueFarmDelete('user-a', existingFarm.id),
-  ).resolves.toBe('queued-delete');
+  await expect(enqueueFarmDelete('user-a', existingFarm.id)).resolves.toBe(
+    'queued-delete',
+  );
   await expect(getFarmQueue('user-a')).resolves.toMatchObject([
     { operation: 'delete', entityId: existingFarm.id },
   ]);
@@ -277,15 +456,18 @@ it('isolates queues by authenticated user', async () => {
   await enqueueFarmCreate('user-a', localFarm);
 
   await expect(getFarmQueue('user-b')).resolves.toEqual([]);
-  expect(getFarmSyncStateMap(await getFarmQueue('user-a')).get(localFarm.id)).toBe(
-    'pending',
-  );
+  expect(
+    getFarmSyncStateMap(await getFarmQueue('user-a')).get(localFarm.id),
+  ).toBe('pending');
 });
 
 it('merges queued creates and updates without duplicating records, and hides deletes', async () => {
   const localFarm = createLocalFarm('user-a', farmInput);
   await enqueueFarmCreate('user-a', localFarm);
-  await enqueueFarmUpdate('user-a', { ...localFarm, farm_name: 'Updated Rice Farm' });
+  await enqueueFarmUpdate('user-a', {
+    ...localFarm,
+    farm_name: 'Updated Rice Farm',
+  });
   const queue = await getFarmQueue('user-a');
 
   const merged = mergeFarmQueue(
@@ -317,9 +499,9 @@ it('keeps Farm and Crop operations in one user-scoped queue and merges Crop chan
   });
   expect(await getFarmQueue('user-a')).toHaveLength(1);
   expect(await getCropQueue('user-b')).toEqual([]);
-  expect(
-    mergeCropQueue([crop], cropQueue),
-  ).toMatchObject([{ id: crop.id, crop_name: 'Updated Rice', syncStatus: 'pending' }]);
+  expect(mergeCropQueue([crop], cropQueue)).toMatchObject([
+    { id: crop.id, crop_name: 'Updated Rice', syncStatus: 'pending' },
+  ]);
 
   await enqueueCropDelete('user-a', crop.id);
   expect(await getCropQueue('user-a')).toEqual([]);

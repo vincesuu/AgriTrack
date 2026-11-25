@@ -2,11 +2,7 @@ import React from 'react';
 import ReactTestRenderer from 'react-test-renderer';
 import { Alert } from 'react-native';
 import FarmsScreen from '../src/screens/FarmsScreen';
-import {
-  createFarm,
-  getFarms,
-  updateFarm,
-} from '../src/services/farmService';
+import { createFarm, getFarms, updateFarm } from '../src/services/farmService';
 import type { FarmRecord } from '../src/types/farm';
 import type {
   FarmMutationResult,
@@ -93,7 +89,8 @@ async function openCreateForm(
     renderer = ReactTestRenderer.create(<FarmsScreen />);
   });
   await ReactTestRenderer.act(async () => {
-    getFarmScreen(renderer).findByProps({ accessibilityLabel: 'Add farm' })
+    getFarmScreen(renderer)
+      .findByProps({ accessibilityLabel: 'Add farm' })
       .props.onPress();
   });
   return renderer;
@@ -196,5 +193,34 @@ test('opens selected farm record details from its card action', async () => {
       accessibilityLabel: 'Done viewing farm details',
     }),
   ).toBeDefined();
+  expect(
+    renderer.root.findByProps({ testID: 'farm-details-scroll' }),
+  ).toBeTruthy();
+  expect(
+    renderer.root.findAllByProps({ accessibilityViewIsModal: true }).length,
+  ).toBeGreaterThan(0);
+  await ReactTestRenderer.act(async () => renderer.unmount());
+});
+
+test('rapid duplicate farm submissions create only one record', async () => {
+  let finishSave!: (result: FarmMutationResult) => void;
+  jest.mocked(createFarm).mockReturnValue(
+    new Promise(resolve => {
+      finishSave = resolve;
+    }),
+  );
+  const renderer = await openCreateForm();
+  await enterRequiredFarmDetails(renderer);
+  await ReactTestRenderer.act(async () => {
+    const submit = renderer.root.findByProps({
+      accessibilityLabel: 'Save farm',
+    }).props.onPress;
+    submit();
+    submit();
+  });
+  expect(createFarm).toHaveBeenCalledTimes(1);
+  await ReactTestRenderer.act(async () => {
+    finishSave({ farm: existingFarm, source: 'network' });
+  });
   await ReactTestRenderer.act(async () => renderer.unmount());
 });

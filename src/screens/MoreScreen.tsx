@@ -1,13 +1,11 @@
 import { Pressable, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import {
-  Bug,
-  ChevronRight,
-  CloudSun,
-  CircleUserRound,
-  MapPin,
-} from 'lucide-react-native';
+import Bug from 'lucide-react-native/icons/bug';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import CloudSun from 'lucide-react-native/icons/cloud-sun';
+import CircleUserRound from 'lucide-react-native/icons/circle-user-round';
+import MapPin from 'lucide-react-native/icons/map-pin';
 import ScreenLayout from '../components/ScreenLayout';
 import FeatureIcon from '../components/FeatureIcon';
 import { colors } from '../constants/theme';
@@ -86,7 +84,7 @@ function MoreScreen() {
             accessibilityHint={`Opens ${destination.title}`}
             onPress={() => navigation.navigate(destination.route)}
             className={[
-              'relative overflow-hidden border px-4 py-4 shadow-sm',
+              'active:opacity-90 relative overflow-hidden border px-4 py-4 shadow-sm',
               destination.layout === 'wide'
                 ? 'min-h-[106px] w-full flex-row items-center rounded-[24px]'
                 : 'min-h-[156px] w-[48.5%] items-start rounded-[22px]',
@@ -98,13 +96,6 @@ function MoreScreen() {
                 ? 'border-earth-light bg-earth-light'
                 : 'border-line bg-surface-muted',
             ].join(' ')}
-            style={({ pressed }) =>
-              pressed
-                ? {
-                    opacity: 0.9,
-                  }
-                : undefined
-            }
           >
             <FeatureIcon
               icon={destination.icon}

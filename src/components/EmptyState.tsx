@@ -1,5 +1,5 @@
 import { Pressable, Text, View } from 'react-native';
-import { Sprout } from 'lucide-react-native';
+import Sprout from 'lucide-react-native/icons/sprout';
 import { colors } from '../constants/theme';
 import type { LucideIcon } from 'lucide-react-native';
 
@@ -31,8 +31,7 @@ function EmptyState({
         <Pressable
           accessibilityRole="button"
           onPress={onAction}
-          className="mt-4 min-h-11 flex-row items-center justify-center rounded-full bg-primary px-5"
-          style={({ pressed }) => pressed && { opacity: 0.86 }}
+          className="mt-4 min-h-11 flex-row items-center justify-center rounded-full bg-primary px-5 active:opacity-[0.86]"
         >
           <Text className="text-sm font-bold text-white">{actionLabel}</Text>
         </Pressable>

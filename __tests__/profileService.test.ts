@@ -1,10 +1,13 @@
-import type { User } from '@supabase/supabase-js';
-import { getFarmerProfile, updateFarmerProfile } from '../src/services/profileService';
+import type { Session } from '@supabase/supabase-js';
+import {
+  getFarmerProfile,
+  updateFarmerProfile,
+} from '../src/services/profileService';
 import { supabase } from '../src/services/supabase';
 
 jest.mock('../src/services/supabase', () => ({
   supabase: {
-    auth: { getUser: jest.fn() },
+    auth: { getSession: jest.fn() },
     from: jest.fn(),
   },
 }));
@@ -22,8 +25,13 @@ beforeEach(() => {
   query.select.mockReturnValue(query);
   query.eq.mockReturnValue(query);
   query.update.mockReturnValue(query);
-  jest.mocked(supabase.auth.getUser).mockResolvedValue({
-    data: { user: { id: 'authenticated-user' } as User },
+  jest.mocked(supabase.auth.getSession).mockResolvedValue({
+    data: {
+      session: {
+        user: { id: 'authenticated-user' },
+        access_token: 'saved-session',
+      } as Session,
+    },
     error: null,
   });
   jest.mocked(supabase.from).mockReturnValue(query as never);

@@ -5,7 +5,8 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Pencil, Trash2 } from 'lucide-react-native';
+import Pencil from 'lucide-react-native/icons/pencil';
+import Trash2 from 'lucide-react-native/icons/trash';
 import { colors, radii, spacing, typography } from '../constants/theme';
 
 type IconActionButtonProps = {
@@ -14,7 +15,7 @@ type IconActionButtonProps = {
   onPress: () => void;
   disabled?: boolean;
   loading?: boolean;
-  variant?: 'default' | 'farm';
+  variant?: 'default' | 'farm' | 'quiet';
 };
 
 function IconActionButton({
@@ -30,6 +31,7 @@ function IconActionButton({
 
   return (
     <Pressable
+      cssInterop={false}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
@@ -40,6 +42,7 @@ function IconActionButton({
         variant === 'farm' && styles.farmButton,
         isDestructive && styles.destructive,
         variant === 'farm' && isDestructive && styles.farmDestructive,
+        variant === 'quiet' && styles.quietButton,
         pressed && (isDestructive ? styles.destructivePressed : styles.pressed),
         disabled && styles.disabled,
       ]}>
@@ -53,6 +56,7 @@ function IconActionButton({
           style={[
             styles.iconContainer,
             isDestructive && styles.destructiveIconContainer,
+            variant === 'quiet' && styles.quietIcon,
           ]}>
           <Icon
             color={isDestructive ? colors.danger : colors.primary}
@@ -69,6 +73,14 @@ function IconActionButton({
 }
 
 const styles = StyleSheet.create({
+  quietButton: {
+    minWidth: 72,
+    paddingHorizontal: spacing.sm,
+    borderColor: 'transparent',
+    borderRadius: radii.pill,
+    backgroundColor: 'transparent',
+  },
+  quietIcon: { backgroundColor: 'transparent', width: 18 },
   button: {
     minWidth: 76,
     minHeight: 44,

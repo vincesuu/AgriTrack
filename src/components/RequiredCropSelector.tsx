@@ -7,12 +7,13 @@ import {
   Text,
   View,
 } from 'react-native';
-import { ChevronRight } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radii, spacing, typography } from '../constants/theme';
 import type { Crop } from '../types/crop';
 
 type RequiredCropSelectorProps = {
+  disabled?: boolean;
   crops: Crop[];
   selectedCropId: string | null;
   onSelect: (cropId: string) => void;
@@ -20,6 +21,7 @@ type RequiredCropSelectorProps = {
 };
 
 function RequiredCropSelector({
+  disabled = false,
   crops,
   selectedCropId,
   onSelect,
@@ -39,15 +41,21 @@ function RequiredCropSelector({
   return (
     <>
       <Pressable
+        cssInterop={false}
         accessibilityRole="button"
-        accessibilityLabel={`Crop: ${selectedCrop?.crop_name ?? 'Choose a crop'}`}
+        accessibilityLabel={`Crop: ${
+          selectedCrop?.crop_name ?? 'Choose a crop'
+        }`}
         accessibilityHint="Opens crops belonging to the selected farm"
+        disabled={disabled}
+        accessibilityState={{ disabled }}
         onPress={() => setIsOpen(true)}
         style={({ pressed }) => [
           styles.trigger,
           variant === 'problem' && styles.problemTrigger,
           pressed && styles.pressed,
-        ]}>
+        ]}
+      >
         <View style={styles.triggerText}>
           <Text style={styles.label}>Crop</Text>
           <Text style={[styles.value, !selectedCrop && styles.placeholder]}>
@@ -58,9 +66,10 @@ function RequiredCropSelector({
       </Pressable>
 
       <Modal
-        visible={isOpen}
+        visible={isOpen && !disabled}
         animationType="slide"
-        onRequestClose={() => setIsOpen(false)}>
+        onRequestClose={() => setIsOpen(false)}
+      >
         <SafeAreaView style={styles.modal}>
           <View style={styles.header}>
             <Text style={styles.title}>Choose a crop</Text>
@@ -69,7 +78,8 @@ function RequiredCropSelector({
               accessibilityLabel="Close crop list"
               hitSlop={8}
               onPress={() => setIsOpen(false)}
-              style={styles.closeButton}>
+              style={styles.closeButton}
+            >
               <Text style={styles.closeText}>Close</Text>
             </Pressable>
           </View>
@@ -81,10 +91,14 @@ function RequiredCropSelector({
               const isSelected = item.id === selectedCropId;
               return (
                 <Pressable
+                  cssInterop={false}
                   accessibilityRole="button"
                   accessibilityLabel={item.crop_name}
                   accessibilityState={{ selected: isSelected }}
                   onPress={() => {
+                    if (disabled) {
+                      return;
+                    }
                     onSelect(item.id);
                     setIsOpen(false);
                   }}
@@ -92,7 +106,8 @@ function RequiredCropSelector({
                     styles.option,
                     isSelected && styles.selected,
                     pressed && styles.pressed,
-                  ]}>
+                  ]}
+                >
                   <View style={styles.optionText}>
                     <Text style={styles.cropName}>{item.crop_name}</Text>
                     <Text style={styles.cropDetail}>{item.status}</Text>

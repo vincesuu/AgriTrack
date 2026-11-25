@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -7,7 +7,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { LockKeyhole, Mail } from 'lucide-react-native';
+import LockKeyhole from 'lucide-react-native/icons/lock-keyhole';
+import Mail from 'lucide-react-native/icons/mail';
 import AuthScreenLayout, { authStyles } from '../components/AuthScreenLayout';
 import { colors, radii, spacing } from '../constants/theme';
 import { login } from '../services/authService';
@@ -28,16 +29,21 @@ function LoginScreen({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submissionInProgress = useRef(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(
     initialError ?? null,
   );
 
   const handleLogin = async () => {
+    if (submissionInProgress.current) {
+      return;
+    }
     if (!email.trim() || !password) {
       setErrorMessage('Enter your email address and password.');
       return;
     }
 
+    submissionInProgress.current = true;
     setIsSubmitting(true);
     setErrorMessage(null);
 
@@ -51,12 +57,14 @@ function LoginScreen({
           : 'Unable to log in. Please try again.',
       );
     } finally {
+      submissionInProgress.current = false;
       setIsSubmitting(false);
     }
   };
 
   return (
     <AuthScreenLayout
+      busy={isSubmitting}
       title="Welcome back"
       subtitle="Good to see you again! Log in to access your AgriTrack farm records."
       prompt="New to AgriTrack?"
@@ -118,6 +126,7 @@ function LoginScreen({
 
         <View testID="login-button-frame" style={styles.loginButtonFrame}>
           <Pressable
+            cssInterop={false}
             accessibilityRole="button"
             accessibilityLabel="Log In"
             accessibilityState={{ disabled: isSubmitting }}
@@ -142,6 +151,8 @@ function LoginScreen({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Create account"
+            disabled={isSubmitting}
+            accessibilityState={{ disabled: isSubmitting }}
             onPress={onOpenRegister}
             hitSlop={8}
             className="min-h-11 justify-center px-1"

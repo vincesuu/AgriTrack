@@ -3,6 +3,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import {
   ActivityIndicator,
+  useWindowDimensions,
   Alert,
   Pressable,
   StyleSheet,
@@ -10,26 +11,30 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import {
-  CalendarDays,
-  MapPin,
-  NotebookPen,
-  Plus,
-  Sprout,
-  X,
-} from 'lucide-react-native';
-import AgriculturalThumbnail from '../components/AgriculturalThumbnail';
+import CalendarDays from 'lucide-react-native/icons/calendar-days';
+import Leaf from 'lucide-react-native/icons/leaf';
+import MapPin from 'lucide-react-native/icons/map-pin';
+import NotebookPen from 'lucide-react-native/icons/notebook-pen';
+import Plus from 'lucide-react-native/icons/plus';
+import Sprout from 'lucide-react-native/icons/sprout';
+import Wheat from 'lucide-react-native/icons/wheat';
+import X from 'lucide-react-native/icons/x';
+import type { LucideIcon } from 'lucide-react-native';
+import TypeThumbnail from '../components/TypeThumbnail';
 import EmptyState from '../components/EmptyState';
 import FarmSelector from '../components/FarmSelector';
 import CachedDataNotice from '../components/CachedDataNotice';
 import SyncNotice from '../components/SyncNotice';
 import IconActionButton from '../components/IconActionButton';
-import RecordList, { RecordListRow } from '../components/RecordList';
+import { RecordListRow } from '../components/RecordList';
 import ScreenLayout from '../components/ScreenLayout';
 import SectionHeading from '../components/SectionHeading';
 import FeatureIcon from '../components/FeatureIcon';
 import StatusLabel from '../components/StatusLabel';
-import { getBoholFieldThumbnail } from '../constants/agriculturalImages';
+import {
+  getCropImageCategory,
+  getCropThumbnail,
+} from '../constants/agriculturalImages';
 import { colors, radii, spacing, typography } from '../constants/theme';
 import { getFarms } from '../services/farmService';
 import {
@@ -159,6 +164,40 @@ function getStatusTone(status: CropStatus): 'green' | 'earth' | 'amber' {
   return 'green';
 }
 
+function getCropVisual(name: string): {
+  icon: LucideIcon;
+  label: string;
+  background: string;
+  foreground: string;
+} {
+  const category = getCropImageCategory(name);
+  if (
+    category &&
+    ['rice', 'corn', 'wheat', 'oats', 'barley', 'sorghum'].includes(category)
+  ) {
+    return {
+      icon: Wheat,
+      label: 'Grain crop',
+      background: '#E9DDAF',
+      foreground: '#5E5532',
+    };
+  }
+  if (category && ['mango', 'banana', 'coconut'].includes(category)) {
+    return {
+      icon: Leaf,
+      label: 'Tree / fruit',
+      background: '#CFE2C6',
+      foreground: '#315840',
+    };
+  }
+  return {
+    icon: Sprout,
+    label: 'Farm crop',
+    background: '#D9E7C8',
+    foreground: '#28543C',
+  };
+}
+
 function formatDate(date: string | null): string | null {
   if (!date) {
     return null;
@@ -250,6 +289,8 @@ async function logCropScreenError(
 }
 
 function CropsScreen() {
+  const { width, fontScale } = useWindowDimensions();
+  const compactCards = width < 380 || fontScale > 1.2;
   const navigation = useNavigation<CropsNavigation>();
   const [crops, setCrops] = useState<CropWithSyncStatus[]>([]);
   const [farms, setFarms] = useState<FarmRecord[]>([]);
@@ -269,6 +310,7 @@ function CropsScreen() {
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
   const loadAttemptRef = useRef(0);
+  const mutationInProgress = useRef(false);
   const hasLoadedRef = useRef(false);
   const readSourcesRef = useRef<CropReadSources>({
     farms: 'unavailable',
@@ -277,6 +319,9 @@ function CropsScreen() {
   const isMutationInProgress = isSaving || deletingCropId !== null;
 
   const loadData = useCallback(async (shouldSync = true) => {
+    if (mutationInProgress.current) {
+      return;
+    }
     const loadAttempt = ++loadAttemptRef.current;
     const readSources: CropReadSources = {
       farms: 'unavailable',
@@ -315,7 +360,7 @@ function CropsScreen() {
     }
 
     try {
-      const [loadedFarms, loadedCrops] = await Promise.all([
+      const [farmsRead, cropsRead] = await Promise.allSettled([
         getFarms({
           beforeNetwork,
           onCachedData: cached => {
@@ -363,17 +408,34 @@ function CropsScreen() {
       if (loadAttempt !== loadAttemptRef.current) {
         return;
       }
+      if (cropsRead.status === 'rejected') {
+        throw cropsRead.reason;
+      }
+      const loadedCrops = cropsRead.value;
+      const loadedFarms =
+        farmsRead.status === 'fulfilled' ? farmsRead.value : null;
+      if (!loadedFarms && loadedCrops.data.length === 0) {
+        throw new Error('Could not load farm details. Please try again.');
+      }
+      if (!loadedFarms) {
+        setSyncNotice(
+          'Some farm details could not load. Reopen this screen to retry.',
+        );
+      }
       readSourcesRef.current = readSources;
       hasLoadedRef.current = true;
-      setFarms(loadedFarms.data);
+      if (loadedFarms) {
+        setFarms(loadedFarms.data);
+      }
       setCrops(loadedCrops.data);
       setLoadError(null);
       setShowingSavedData(
-        loadedFarms.source === 'cache' || loadedCrops.source === 'cache',
+        loadedFarms?.source === 'cache' || loadedCrops.source === 'cache',
       );
       setPendingOperations(loadedCrops.pendingOperations);
       setFailedOperations(loadedCrops.failedOperations);
       if (
+        loadedFarms &&
         loadedCrops.pendingOperations === 0 &&
         loadedCrops.failedOperations === 0
       ) {
@@ -456,6 +518,9 @@ function CropsScreen() {
   };
 
   const handleSave = async () => {
+    if (mutationInProgress.current) {
+      return;
+    }
     let input: CreateCropInput;
     try {
       input = getValidatedInput(formValues);
@@ -469,6 +534,10 @@ function CropsScreen() {
       return;
     }
 
+    mutationInProgress.current = true;
+    loadAttemptRef.current += 1;
+    setIsLoading(false);
+    setIsSyncing(false);
     setIsSaving(true);
     setFormError(null);
     setActionError(null);
@@ -524,11 +593,19 @@ function CropsScreen() {
       );
       setFormError(getErrorMessage(error, 'Could not save the crop.'));
     } finally {
+      mutationInProgress.current = false;
       setIsSaving(false);
     }
   };
 
   const handleDelete = async (cropId: string) => {
+    if (mutationInProgress.current) {
+      return;
+    }
+    mutationInProgress.current = true;
+    loadAttemptRef.current += 1;
+    setIsLoading(false);
+    setIsSyncing(false);
     const cropToDelete = crops.find(crop => crop.id === cropId);
     setDeletingCropId(cropId);
     setActionError(null);
@@ -553,6 +630,7 @@ function CropsScreen() {
       });
       setActionError(getErrorMessage(error, 'Could not delete the crop.'));
     } finally {
+      mutationInProgress.current = false;
       setDeletingCropId(null);
     }
   };
@@ -583,6 +661,121 @@ function CropsScreen() {
       variant="crops"
       title="Crops"
       subtitle="Track crop plans and progress across your farms."
+      data={!isLoading && !loadError ? crops : []}
+      renderItem={({ item: crop, index }) => {
+        const cropVisual = getCropVisual(crop.crop_name);
+        return (
+          <RecordListRow
+            key={crop.id}
+            isLast={index === crops.length - 1}
+            variant="crop"
+          >
+            <View style={styles.cropEntry}>
+              <TypeThumbnail
+                icon={cropVisual.icon}
+                label={cropVisual.label}
+                source={getCropThumbnail(crop.crop_name)}
+                background={cropVisual.background}
+                foreground={cropVisual.foreground}
+                size={82}
+              />
+              <View style={styles.cropCardBody}>
+                <View
+                  testID="crop-card-heading"
+                  style={[
+                    styles.cropHeading,
+                    (compactCards || !!crop.syncStatus) &&
+                      styles.stackedHeading,
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.cropTitleBlock,
+                      (compactCards || !!crop.syncStatus) &&
+                        styles.stackedTitle,
+                    ]}
+                  >
+                    <Text style={styles.cropName}>{crop.crop_name}</Text>
+                    {crop.variety ? (
+                      <Text style={styles.variety}>{crop.variety}</Text>
+                    ) : null}
+                  </View>
+                  <StatusLabel
+                    label={crop.status}
+                    tone={getStatusTone(crop.status)}
+                    variant="crop"
+                  />
+                </View>
+                <View style={styles.farmRow}>
+                  <MapPin color={colors.sageDark} size={15} strokeWidth={2} />
+                  <Text style={styles.farmName}>
+                    {farmNames.get(crop.farm_id) ?? 'Farm details unavailable'}
+                  </Text>
+                </View>
+                {crop.syncStatus ? (
+                  <View style={styles.syncStatus}>
+                    <StatusLabel
+                      label={
+                        crop.syncStatus === 'failed'
+                          ? 'Sync failed'
+                          : crop.syncStatus === 'syncing'
+                          ? 'Syncing'
+                          : 'Pending sync'
+                      }
+                      tone={crop.syncStatus === 'failed' ? 'amber' : 'green'}
+                    />
+                  </View>
+                ) : null}
+                {crop.planting_date || crop.expected_harvest_date ? (
+                  <View style={styles.timeline}>
+                    {crop.planting_date ? (
+                      <View style={styles.timelineItem}>
+                        <Text style={styles.timelineLabel}>Planted</Text>
+                        <Text style={styles.dateText}>
+                          {formatDate(crop.planting_date)}
+                        </Text>
+                      </View>
+                    ) : null}
+                    {crop.planting_date && crop.expected_harvest_date ? (
+                      <View style={styles.timelineDivider} />
+                    ) : null}
+                    {crop.expected_harvest_date ? (
+                      <View style={styles.timelineItem}>
+                        <Text style={styles.timelineLabel}>
+                          Expected harvest
+                        </Text>
+                        <Text style={styles.dateText}>
+                          {formatDate(crop.expected_harvest_date)}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
+                {crop.notes ? (
+                  <Text style={styles.notes}>{crop.notes}</Text>
+                ) : null}
+                <View style={styles.cropActions}>
+                  <IconActionButton
+                    label={`Edit ${crop.crop_name}`}
+                    action="edit"
+                    variant="farm"
+                    disabled={isMutationInProgress}
+                    onPress={() => openEditForm(crop)}
+                  />
+                  <IconActionButton
+                    label={`Delete ${crop.crop_name}`}
+                    action="delete"
+                    variant="farm"
+                    disabled={isMutationInProgress}
+                    loading={deletingCropId === crop.id}
+                    onPress={() => confirmDelete(crop)}
+                  />
+                </View>
+              </View>
+            </View>
+          </RecordListRow>
+        );
+      }}
       keyboardShouldPersistTaps="handled"
     >
       <CachedDataNotice visible={showingSavedData} variant="prominent" />
@@ -617,6 +810,7 @@ function CropsScreen() {
           </View>
         </View>
         <Pressable
+          cssInterop={false}
           accessibilityRole="button"
           accessibilityLabel={isFormOpen ? 'Cancel crop form' : 'Add crop'}
           accessibilityState={{
@@ -682,6 +876,7 @@ function CropsScreen() {
             <Text style={styles.fieldLabel}>Farm *</Text>
             <View style={styles.selector}>
               <FarmSelector
+                disabled={isMutationInProgress}
                 farms={farms}
                 selectedFarmId={formValues.farmId}
                 onSelect={farmId => updateFormValue('farmId', farmId)}
@@ -723,6 +918,7 @@ function CropsScreen() {
 
                 return (
                   <Pressable
+                    cssInterop={false}
                     key={status}
                     accessibilityRole="button"
                     accessibilityLabel={`Status ${status}`}
@@ -820,6 +1016,7 @@ function CropsScreen() {
           ) : null}
 
           <Pressable
+            cssInterop={false}
             accessibilityRole="button"
             accessibilityLabel={
               editingCropId ? 'Save crop changes' : 'Save crop'
@@ -862,7 +1059,7 @@ function CropsScreen() {
             <Text style={styles.outlineButtonText}>Try again</Text>
           </Pressable>
         </View>
-      ) : farms.length === 0 ? (
+      ) : farms.length === 0 && crops.length === 0 ? (
         <View style={styles.emptyState}>
           <EmptyState
             title="Add a farm before adding crops"
@@ -880,108 +1077,20 @@ function CropsScreen() {
             onAction={openCreateForm}
           />
         </View>
-      ) : (
-        <RecordList variant="cards">
-          {crops.map((crop, index) => (
-            <RecordListRow
-              key={crop.id}
-              isLast={index === crops.length - 1}
-              variant="crop"
-            >
-              <AgriculturalThumbnail
-                source={getBoholFieldThumbnail(index + 1)}
-                icon={Sprout}
-                style={styles.cropImage}
-              />
-              <View style={styles.cropCardBody}>
-                <View style={styles.cropHeading}>
-                  <View style={styles.cropTitleBlock}>
-                    <Text style={styles.cropName}>{crop.crop_name}</Text>
-                    {crop.variety ? (
-                      <Text style={styles.variety}>{crop.variety}</Text>
-                    ) : null}
-                  </View>
-                  <StatusLabel
-                    label={crop.status}
-                    tone={getStatusTone(crop.status)}
-                    variant="crop"
-                  />
-                </View>
-                <View style={styles.farmRow}>
-                  <MapPin color={colors.sageDark} size={15} strokeWidth={2} />
-                  <Text style={styles.farmName}>
-                    {farmNames.get(crop.farm_id) ?? 'Farm no longer available'}
-                  </Text>
-                </View>
-                {crop.syncStatus ? (
-                  <View style={styles.syncStatus}>
-                    <StatusLabel
-                      label={
-                        crop.syncStatus === 'failed'
-                          ? 'Sync failed'
-                          : crop.syncStatus === 'syncing'
-                          ? 'Syncing'
-                          : 'Pending sync'
-                      }
-                      tone={crop.syncStatus === 'failed' ? 'amber' : 'green'}
-                    />
-                  </View>
-                ) : null}
-                {crop.planting_date || crop.expected_harvest_date ? (
-                  <View style={styles.timeline}>
-                    {crop.planting_date ? (
-                      <View style={styles.timelineItem}>
-                        <Text style={styles.timelineLabel}>Planted</Text>
-                        <Text style={styles.dateText}>
-                          {formatDate(crop.planting_date)}
-                        </Text>
-                      </View>
-                    ) : null}
-                    {crop.planting_date && crop.expected_harvest_date ? (
-                      <View style={styles.timelineDivider} />
-                    ) : null}
-                    {crop.expected_harvest_date ? (
-                      <View style={styles.timelineItem}>
-                        <Text style={styles.timelineLabel}>
-                          Expected harvest
-                        </Text>
-                        <Text style={styles.dateText}>
-                          {formatDate(crop.expected_harvest_date)}
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
-                ) : null}
-                {crop.notes ? (
-                  <Text style={styles.notes}>{crop.notes}</Text>
-                ) : null}
-                <View style={styles.cropActions}>
-                  <IconActionButton
-                    label={`Edit ${crop.crop_name}`}
-                    action="edit"
-                    variant="farm"
-                    disabled={isMutationInProgress}
-                    onPress={() => openEditForm(crop)}
-                  />
-                  <IconActionButton
-                    label={`Delete ${crop.crop_name}`}
-                    action="delete"
-                    variant="farm"
-                    disabled={isMutationInProgress}
-                    loading={deletingCropId === crop.id}
-                    onPress={() => confirmDelete(crop)}
-                  />
-                </View>
-              </View>
-            </RecordListRow>
-          ))}
-        </RecordList>
-      )}
+      ) : null}
     </ScreenLayout>
   );
 }
 
 const styles = StyleSheet.create({
+  stackedHeading: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
+  stackedTitle: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: 'auto',
+    alignSelf: 'stretch',
+  },
+
   sectionHeading: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1258,12 +1367,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.md,
   },
-  cropImage: {
-    width: '100%',
-    height: 126,
-    marginBottom: spacing.md,
+  cropEntry: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
   },
   cropCardBody: {
+    flex: 1,
+    minWidth: 0,
     gap: spacing.xs,
   },
   syncStatus: {

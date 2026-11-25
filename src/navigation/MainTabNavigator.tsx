@@ -1,17 +1,17 @@
 import { NavigationContainer } from '@react-navigation/native';
+import { useState } from 'react';
+import { StatusBar } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import ActivitiesScreen from '../screens/ActivitiesScreen';
 import CropsScreen from '../screens/CropsScreen';
 import FarmsScreen from '../screens/FarmsScreen';
 import HomeScreen from '../screens/HomeScreen';
 import MoreNavigator from './MoreNavigator';
-import {
-  ClipboardList,
-  Ellipsis,
-  House,
-  Sprout,
-  Tractor,
-} from 'lucide-react-native';
+import ClipboardList from 'lucide-react-native/icons/clipboard-list';
+import Ellipsis from 'lucide-react-native/icons/ellipsis';
+import House from 'lucide-react-native/icons/house';
+import Sprout from 'lucide-react-native/icons/sprout';
+import Tractor from 'lucide-react-native/icons/tractor';
 import type { LucideIcon } from 'lucide-react-native';
 import { colors, spacing } from '../constants/theme';
 import type { RootTabParamList } from './types';
@@ -30,9 +30,7 @@ function TabIcon({
   color,
   focused,
 }: TabIconProps & { icon: LucideIcon }) {
-  return (
-    <Icon color={color} size={20} strokeWidth={focused ? 2.4 : 2} />
-  );
+  return <Icon color={color} size={20} strokeWidth={focused ? 2.4 : 2} />;
 }
 
 function HomeTabIcon(props: TabIconProps) {
@@ -57,13 +55,27 @@ function MoreTabIcon(props: TabIconProps) {
 
 function MainTabNavigator() {
   const insets = useSafeAreaInsets();
+  const [statusBarStyle, setStatusBarStyle] = useState<
+    'light-content' | 'dark-content'
+  >('light-content');
 
   return (
-    <NavigationContainer>
+    <NavigationContainer
+      onStateChange={state => {
+        const route = state?.routes[state.index ?? 0]?.name;
+        setStatusBarStyle(
+          route === 'Home' || route === 'Farms'
+            ? 'light-content'
+            : 'dark-content',
+        );
+      }}
+    >
+      <StatusBar barStyle={statusBarStyle} />
       <Tab.Navigator
         screenOptions={{
           headerShown: false,
           tabBarShowLabel: true,
+          tabBarHideOnKeyboard: true,
           tabBarActiveTintColor: colors.forestDeep,
           tabBarInactiveTintColor: 'rgba(255,255,255,0.68)',
           tabBarStyle: {
@@ -84,6 +96,7 @@ function MainTabNavigator() {
             shadowRadius: 10,
           },
           tabBarItemStyle: {
+            overflow: 'hidden',
             flex: 1,
             marginHorizontal: 2,
             marginVertical: 1,

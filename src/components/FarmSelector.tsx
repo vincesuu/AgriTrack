@@ -7,12 +7,13 @@ import {
   Text,
   View,
 } from 'react-native';
-import { ChevronRight } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radii, spacing, typography } from '../constants/theme';
 import type { FarmRecord } from '../types/farm';
 
 type FarmSelectorProps = {
+  disabled?: boolean;
   farms: FarmRecord[];
   selectedFarmId: string | null;
   onSelect: (farmId: string) => void;
@@ -20,6 +21,7 @@ type FarmSelectorProps = {
 };
 
 function FarmSelector({
+  disabled = false,
   farms,
   selectedFarmId,
   onSelect,
@@ -31,11 +33,14 @@ function FarmSelector({
     ? selectedFarm.syncStatus === 'failed'
       ? 'Sync failed'
       : selectedFarm.syncStatus === 'syncing'
-        ? 'Syncing'
-        : 'Pending sync'
+      ? 'Syncing'
+      : 'Pending sync'
     : null;
 
   const chooseFarm = (farmId: string) => {
+    if (disabled) {
+      return;
+    }
     onSelect(farmId);
     setIsOpen(false);
   };
@@ -43,12 +48,14 @@ function FarmSelector({
   return (
     <>
       <Pressable
+        cssInterop={false}
         accessibilityRole="button"
         accessibilityLabel={
           selectedFarm ? `Farm: ${selectedFarm.farm_name}` : 'Choose a farm'
         }
         accessibilityHint="Opens the farms linked to your account"
-        disabled={farms.length === 0}
+        accessibilityState={{ disabled: disabled || farms.length === 0 }}
+        disabled={disabled || farms.length === 0}
         onPress={() => setIsOpen(true)}
         style={({ pressed }) => [
           styles.trigger,
@@ -65,12 +72,12 @@ function FarmSelector({
             {variant === 'crop'
               ? 'Selected farm'
               : variant === 'activity'
-                ? 'Farm for this activity'
-                : variant === 'weather'
-                  ? 'Forecast location'
-                  : variant === 'problem'
-                    ? 'Farm with affected crop'
-                : 'Farm'}
+              ? 'Farm for this activity'
+              : variant === 'weather'
+              ? 'Forecast location'
+              : variant === 'problem'
+              ? 'Farm with affected crop'
+              : 'Farm'}
           </Text>
           {variant === 'weather' ? (
             <View style={styles.weatherValueRow}>
@@ -81,7 +88,8 @@ function FarmSelector({
                   styles.cropValue,
                   styles.weatherValue,
                   !selectedFarm && styles.placeholder,
-                ]}>
+                ]}
+              >
                 {selectedFarm?.farm_name ?? 'Choose a farm'}
               </Text>
               <ChevronRight color={colors.primary} size={20} />
@@ -92,14 +100,13 @@ function FarmSelector({
                 styles.value,
                 variant !== 'default' && styles.cropValue,
                 !selectedFarm && styles.placeholder,
-              ]}>
+              ]}
+            >
               {selectedFarm?.farm_name ?? 'Choose a farm'}
             </Text>
           )}
           {selectedSyncStatus && variant !== 'weather' ? (
-            <Text style={styles.syncStatus}>
-              {selectedSyncStatus}
-            </Text>
+            <Text style={styles.syncStatus}>{selectedSyncStatus}</Text>
           ) : null}
         </View>
         {variant !== 'weather' ? (
@@ -113,14 +120,15 @@ function FarmSelector({
             style={[
               styles.weatherSyncText,
               selectedFarm?.syncStatus === 'failed' && styles.syncFailed,
-            ]}>
+            ]}
+          >
             {selectedSyncStatus}
           </Text>
         </View>
       ) : null}
 
       <Modal
-        visible={isOpen}
+        visible={isOpen && !disabled}
         animationType="slide"
         onRequestClose={() => setIsOpen(false)}
       >
@@ -146,6 +154,7 @@ function FarmSelector({
 
               return (
                 <Pressable
+                  cssInterop={false}
                   accessibilityRole="button"
                   accessibilityLabel={`${item.farm_name}, ${item.municipality}`}
                   accessibilityState={{ selected: isSelected }}
@@ -157,10 +166,20 @@ function FarmSelector({
                   ]}
                 >
                   <View style={styles.optionText}>
-                    <Text style={[styles.farmName, isSelected && styles.selectedText]}>
+                    <Text
+                      style={[
+                        styles.farmName,
+                        isSelected && styles.selectedText,
+                      ]}
+                    >
                       {item.farm_name}
                     </Text>
-                    <Text style={[styles.municipality, isSelected && styles.selectedSubtext]}>
+                    <Text
+                      style={[
+                        styles.municipality,
+                        isSelected && styles.selectedSubtext,
+                      ]}
+                    >
                       {item.municipality}
                     </Text>
                     {item.syncStatus ? (
@@ -168,12 +187,13 @@ function FarmSelector({
                         style={[
                           styles.syncStatus,
                           item.syncStatus === 'failed' && styles.syncFailed,
-                        ]}>
+                        ]}
+                      >
                         {item.syncStatus === 'failed'
                           ? 'Sync failed'
                           : item.syncStatus === 'syncing'
-                            ? 'Syncing'
-                            : 'Pending sync'}
+                          ? 'Syncing'
+                          : 'Pending sync'}
                       </Text>
                     ) : null}
                   </View>
@@ -227,13 +247,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderRadius: 22,
-    borderColor: 'rgba(255,255,255,0.9)',
-    backgroundColor: 'rgba(255,254,250,0.8)',
-    shadowColor: colors.forest,
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.07,
-    shadowRadius: 11,
-    elevation: 8,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    shadowOpacity: 0,
+    elevation: 0,
   },
   problemTrigger: {
     minHeight: 64,

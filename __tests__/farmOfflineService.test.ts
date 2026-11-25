@@ -4,14 +4,18 @@ import {
   createFarm,
   deleteFarm,
   getFarms,
+  getLocalAuthenticatedUserId,
   updateFarm,
 } from '../src/services/farmService';
 import {
   createLocalFarm,
   enqueueFarmCreate,
+  enqueueFarmUpdate,
+  enqueueFarmDelete,
   getFarmQueue,
 } from '../src/services/offlineQueueService';
 import type { FarmRecord } from '../src/types/farm';
+import { invalidateAccountRequests } from '../src/services/cacheService';
 
 jest.mock('../src/services/supabase', () => ({
   supabase: {
@@ -42,6 +46,31 @@ const farmInput = {
   latitude: farm.latitude,
   longitude: farm.longitude,
 };
+
+test('an account switch does not reuse an older account session read', async () => {
+  const session = (id: string) => ({
+    data: { session: { user: { id }, access_token: 'test-session' } },
+    error: null,
+  });
+  let finishOld!: (value: ReturnType<typeof session>) => void;
+  jest
+    .mocked(supabase.auth.getSession)
+    .mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finishOld = resolve as typeof finishOld;
+        }) as never,
+    )
+    .mockResolvedValueOnce(session('user-b') as never);
+  const old = getLocalAuthenticatedUserId().catch(error => error);
+  invalidateAccountRequests();
+  await expect(getLocalAuthenticatedUserId()).resolves.toBe('user-b');
+  expect(supabase.auth.getSession).toHaveBeenCalledTimes(2);
+  finishOld(session('user-a'));
+  await expect(old).resolves.toMatchObject({
+    message: 'The signed-in account changed. Please try again.',
+  });
+});
 
 const query = {
   insert: jest.fn(),
@@ -201,7 +230,11 @@ it('does not queue an ordinary Supabase server error', async () => {
 
 it('queues and compacts an offline update for a synced farm', async () => {
   query.single.mockRejectedValue(new TypeError('Network request failed'));
-  const result = await updateFarm(farm.id, { ...farmInput, farm_name: 'Updated' }, farm);
+  const result = await updateFarm(
+    farm.id,
+    { ...farmInput, farm_name: 'Updated' },
+    farm,
+  );
   const queue = await getFarmQueue('user-a');
 
   expect(result.source).toBe('offline');
@@ -262,16 +295,47 @@ it('queues an offline deletion and removes the farm from the merged read', async
   expect(result.pendingOperations).toBe(1);
 });
 
-it('cancels an offline-created farm before attempting remote deletion', async () => {
+it('retains a delete after an unacknowledged Farm create', async () => {
   query.single.mockRejectedValue(new TypeError('Network request failed'));
   const created = await createFarm(farmInput);
   query.single.mockClear();
 
   await expect(deleteFarm(created.farm.id)).resolves.toEqual({
-    source: 'cancelled-create',
+    source: 'offline',
   });
   expect(query.delete).not.toHaveBeenCalled();
-  await expect(getFarmQueue('user-a')).resolves.toEqual([]);
+  await expect(getFarmQueue('user-a')).resolves.toMatchObject([
+    { operation: 'delete' },
+  ]);
+});
+
+it('compacts edits into a pending update instead of racing a direct write', async () => {
+  await enqueueFarmUpdate('user-a', farm);
+  const result = await updateFarm(
+    farm.id,
+    { ...farmInput, farm_name: 'Latest edit' },
+    farm,
+  );
+  expect(result.source).toBe('offline');
+  expect(query.update).not.toHaveBeenCalled();
+  expect(await getFarmQueue('user-a')).toMatchObject([
+    { operation: 'update', payload: { farm_name: 'Latest edit' } },
+  ]);
+});
+
+it('replaces a pending update with a delete before sending either to Supabase', async () => {
+  await enqueueFarmUpdate('user-a', farm);
+  expect(await deleteFarm(farm.id)).toEqual({ source: 'offline' });
+  expect(query.delete).not.toHaveBeenCalled();
+  expect(await getFarmQueue('user-a')).toMatchObject([{ operation: 'delete' }]);
+});
+
+it('rejects edits to a record with a pending deletion', async () => {
+  await enqueueFarmDelete('user-a', farm.id);
+  await expect(updateFarm(farm.id, farmInput, farm)).rejects.toThrow(
+    'pending deletion',
+  );
+  expect(query.update).not.toHaveBeenCalled();
 });
 
 it('does not queue writes without a persisted authenticated session', async () => {

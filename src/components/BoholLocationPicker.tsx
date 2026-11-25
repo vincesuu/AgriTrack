@@ -8,7 +8,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { ChevronRight } from 'lucide-react-native';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   BOHOL_LOCATIONS,
@@ -21,12 +21,14 @@ import { colors, radii, spacing, typography } from '../constants/theme';
 import type { BoholLocation } from '../types/bohol';
 
 type BoholLocationPickerProps = {
+  disabled?: boolean;
   selectedLocation: BoholLocation | null;
   onSelect: (location: BoholLocation) => void;
   variant?: 'default' | 'farm' | 'profile' | 'auth';
 };
 
 function BoholLocationPicker({
+  disabled = false,
   selectedLocation,
   onSelect,
   variant = 'default',
@@ -51,6 +53,9 @@ function BoholLocationPicker({
   };
 
   const chooseLocation = (location: BoholLocation) => {
+    if (disabled) {
+      return;
+    }
     onSelect(location);
     closePicker();
   };
@@ -58,6 +63,7 @@ function BoholLocationPicker({
   return (
     <>
       <Pressable
+        cssInterop={false}
         accessibilityRole="button"
         accessibilityLabel={
           selectedLocation
@@ -69,6 +75,8 @@ function BoholLocationPicker({
             : 'Choose a farm location in Bohol'
         }
         accessibilityHint="Opens the list of Bohol municipalities and Tagbilaran City"
+        disabled={disabled}
+        accessibilityState={{ disabled }}
         onPress={() => setIsOpen(true)}
         style={({ pressed }) => [
           styles.trigger,
@@ -100,7 +108,7 @@ function BoholLocationPicker({
       </Pressable>
 
       <Modal
-        visible={isOpen}
+        visible={isOpen && !disabled}
         animationType="slide"
         onRequestClose={closePicker}
       >
@@ -154,6 +162,7 @@ function BoholLocationPicker({
 
               return (
                 <Pressable
+                  cssInterop={false}
                   accessibilityRole="button"
                   accessibilityLabel={formatBoholLocation(item)}
                   accessibilityState={{ selected: isSelected }}

@@ -7,6 +7,7 @@ module.exports = {
     '^@react-native-async-storage/async-storage$':
       '<rootDir>/__mocks__/asyncStorage.ts',
     '^lucide-react-native$': '<rootDir>/__mocks__/lucideReactNative.tsx',
+    '^lucide-react-native/icons/[^/]+$': '<rootDir>/__mocks__/lucideIcon.ts',
     '^react-native-maps$': '<rootDir>/__mocks__/reactNativeMaps.js',
     '\\.css$': '<rootDir>/__mocks__/styleMock.js',
   },
